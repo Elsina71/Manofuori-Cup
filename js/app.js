@@ -119,7 +119,7 @@
     else if (r[0] === 'foto' && r[1]) { nav = 'foto'; html = viewAlbum(decodeURIComponent(r[1])); }
     else if (r[0] === 'foto') { nav = 'foto'; html = viewPhotos(); }
     else if (r[0] === 'live' && r[1]) { nav = 'tournaments'; html = viewLiveMatch(decodeURIComponent(r[1])); }
-    else if (r[0] === 'formazione' && r[1]) { nav = 'teams'; html = viewLineupSheet(decodeURIComponent(r[1])); }
+    else if (r[0] === 'formazione' && r[1]) { nav = 'teams'; html = viewLineupSheet(decodeURIComponent(r[1]), r[2] ? +r[2] : 0); }
     else if (r[0] === 'tornei' || r[0] === 'tournaments') { html = viewVTours(); }
     else if (r[0] === 'vt' && vtById(r[1])) { html = viewVTour(vtById(r[1]), r[2]); }
     else if (r[0] === 'free') { nav = 'free'; html = viewFreeplay(); }
@@ -3515,20 +3515,26 @@
   }
   const luId = (m, side, n) => `${m.id}_${side}_${n}`;
   // formazioni che il capitano può dare adesso: le segue il database (per sapere se sono già state inviate)
+  // gare da seguire: quelle con il referto aperto (o giocate con il referto), per la squadra di cui sono capitano
   function luWatchIds() {
-    return myTeams().flatMap(tm => teamMatches(tm.id)).map(m => { const c = luMine(m), n = luShown(vLive(m), m); return c && n && m.status !== 'done' ? luId(m, c.side, n) : null; }).filter(Boolean);
+    return myTeams().flatMap(tm => teamMatches(tm.id)).filter((m, i, a) => a.indexOf(m) === i).map(m => { const c = luMine(m); return c && vLive(m) ? { mid: m.id, team: c.tm.id } : null; }).filter(Boolean);
   }
+  // formazioni inviate dalla mia squadra in una gara, per set
+  const luSentSets = (m, c) => [1, 2, 3, 4, 5].filter(n => (S().myLineups || {})[luId(m, c.side, n)]);
   const LU_POS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
   function luBox(tour, m) {
-    const lv = vLive(m), c = luMine(m), n = c && m.status !== 'done' ? luShown(lv, m) : 0;
-    if (!n) return '';
+    const lv = vLive(m), c = luMine(m);
+    if (!c) return '';
+    // formazioni già inviate: una per set, sempre consultabili (anche a gara finita)
+    const done = luSentSets(m, c), now = luRunning(lv) && m.status !== 'done' ? lv.cur.set : 0;
+    const list = done.length ? `<div class="lu-box lu-sentlist"><span class="small"><i class="ti ti-clipboard-check" aria-hidden="true"></i> ${esc(t('luSentList'))}</span>
+      ${done.map(k => `<a class="btn small ${k === now ? 'primary' : ''}" href="#/formazione/${encodeURIComponent(m.id)}/${k}">${esc(t('luSetN', { n: k }))}${k === now ? ' · ' + esc(t('lvRunning')) : ''}</a>`).join('')}</div>` : '';
+    const n = m.status !== 'done' ? luShown(lv, m) : 0;
+    if (!n) return list;
     const sent = (S().myLineups || {})[luId(m, c.side, n)], running = luRunning(lv);
     // inviata: si vede fino alla fine del set; durante il set nessun pulsante per il set successivo
-    if (sent) return `<div class="lu-box sent"><span class="badge st-done"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t(running ? 'luSentRunning' : 'luSent', { n }))}</span>
-      <span class="muted small">${sent.lineup.map((no, i) => `${LU_POS[i]} ${esc(luShow(no))}`).join(' · ')}${(sent.liberi || []).length ? ` · L ${sent.liberi.map(x => esc(luShow(x))).join(', ')}` : ''}</span>
-      <button class="btn small" data-action="lu-open" data-id="${m.id}"><i class="ti ti-eye" aria-hidden="true"></i> ${esc(t('luSeeSent'))}</button></div>`;
-    if (running) return '';
-    return `<div class="lu-box"><button class="btn small primary" data-action="lu-open" data-id="${m.id}"><i class="ti ti-clipboard-list" aria-hidden="true"></i> ${esc(t('luGive', { n }))}</button></div>`;
+    if (sent || running) return list;
+    return `${list}<div class="lu-box"><button class="btn small primary" data-action="lu-open" data-id="${m.id}"><i class="ti ti-clipboard-list" aria-hidden="true"></i> ${esc(t('luGive', { n }))}</button></div>`;
   }
 
   // Prima pagina: avviso in cima per i capitani quando c'è una formazione da dare (referto aperto, set non iniziato)
@@ -3548,16 +3554,18 @@
   // poi controllo finale con la firma del capitano e "Conferma e invia".
   const luParse = v => { v = String(v || '').trim(); if (v === '00') return 100; if (v === '000') return 1000; return /^\d{1,2}$/.test(v) ? Number(v) : null; };
   const LU_XY = [[83, 58], [83, 6], [50, 4], [17, 6], [17, 58], [50, 64]];   // P1…P6 nel campo (sinistra %, alto %)
-  function luState(mid) {
-    const m = vmById(mid), c = m && luMine(m), lv = m && vLive(m), n = m && luShown(lv, m);
+  function luState(mid, want) {
+    const m = vmById(mid), c = m && luMine(m), lv = m && vLive(m);
+    if (want && c) { const sent = (S().myLineups || {})[luId(m, c.side, want)]; return sent ? { m, c, n: want, F: null, sent, running: luRunning(lv) && lv.cur.set === want } : null; }
+    const n = m && luShown(lv, m);
     if (!c || !n || m.status === 'done') return null;
     const id = luId(m, c.side, n), sent = (S().myLineups || {})[id];
     if (luRunning(lv) && !sent) return null;   // set in corso senza formazione inviata: si aspetta la fine del set
     if (!ui.luForm || ui.luForm.id !== id) ui.luForm = { id, lineup: ['', '', '', '', '', ''], liberi: ['', ''], sel: 'p0', hand: false, step: 'edit', sign: '', err: '' };
     return { m, c, n, F: ui.luForm, sent, running: luRunning(lv) };
   }
-  function viewLineupSheet(mid) {
-    const st = luState(mid);
+  function viewLineupSheet(mid, want) {
+    const st = luState(mid, want);
     if (!st) return `<div class="lus"><div class="lus-in"><p class="muted">${esc(t('luLate'))}</p><button class="btn" data-action="lu-close">${esc(t('luBackApp'))}</button></div></div>`;
     const { m, c, n, sent, running } = st, tour = vtById(m.tid) || { name: '' };
     // formazione già inviata: si mostra così com'è (sola lettura), con la firma
@@ -3591,7 +3599,7 @@
       const sg = /^data:image\/(png|jpeg);base64,/.test(sent.sign || '') ? sent.sign : '';
       const at = sent.at ? new Date(sent.at).toLocaleString(I18n.locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
       return `<div class="lus"><div class="lus-in">${head}
-        <div class="lus-sent"><i class="ti ti-circle-check" aria-hidden="true"></i><span>${esc(t('luSentOn', { d: at }))}<small>${esc(t(running ? 'luSentRunningHelp' : 'luSentWaitHelp'))}</small></span></div>${court}
+        <div class="lus-sent"><i class="ti ti-circle-check" aria-hidden="true"></i><span>${esc(t('luSentOn', { d: at }))}<small>${esc(t(running ? 'luSentRunningHelp' : want ? 'luSentReadHelp' : 'luSentWaitHelp'))}</small></span></div>${court}
         ${sg ? `<div class="lus-sign"><div class="lus-slbl">${esc(t('luSign'))}</div><div class="lus-pad ro"><img src="${sg}" alt="${esc(t('luSign'))}"></div></div>` : ''}
         <div class="lus-bar"><button class="lus-btn sec" data-action="lu-close">${esc(t('luBackApp'))}</button></div></div></div>`;
     }
@@ -4860,7 +4868,7 @@
       if (!m || !luState(m.id)) return;
       ui.luBack = location.hash || '#/'; location.hash = '#/formazione/' + m.id;
     },
-    'lu-close': () => { location.hash = ui.luBack && !ui.luBack.startsWith('#/formazione') ? ui.luBack : '#/'; },
+    'lu-close': () => { const back = ui.luBack && !ui.luBack.startsWith('#/formazione') ? ui.luBack : ''; ui.luBack = ''; if (back) location.hash = back; else if (history.length > 1) history.back(); else location.hash = '#/'; },
     'lu-sel': el => { const F = ui.luForm; if (!F) return; F.sel = el.dataset.k; F.err = ''; render(); },
     'lu-pick': el => { luAssign(Number(el.dataset.no)); render(); },
     'lu-hand': el => { const F = ui.luForm; if (!F) return; F.hand = el.dataset.v === '1'; render(); },

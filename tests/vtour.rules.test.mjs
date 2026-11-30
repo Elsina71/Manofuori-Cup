@@ -2,7 +2,7 @@
 // Uso (dalla cartella principale): npm i --no-save @firebase/rules-unit-testing@4 firebase@11, poi
 //   npx firebase-tools emulators:exec --only firestore --project demo-vtour "node tests/vtour.rules.test.mjs"
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, getDoc, deleteDoc, writeBatch, increment } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, getDoc, getDocs, deleteDoc, writeBatch, increment, collection, query, where } from 'firebase/firestore';
 import fs from 'fs';
 const env = await initializeTestEnvironment({ projectId: 'demo-vtour', firestore: { rules: fs.readFileSync(process.argv[2] || 'firestore.rules', 'utf8'), host: '127.0.0.1', port: 8089 } });
 await env.withSecurityRulesDisabled(async c => {
@@ -178,6 +178,11 @@ await t('gara al meglio dei 3: niente 4° set', assertFails(setDoc(doc(capA, 'li
 await t('liberi solo al 1° set', assertFails(setDoc(doc(capB, 'lineups', 'T1_g-L-1_B_4'), LU('capB', { team: 'hb', side: 'B', set: 4, liberi: [5] }))));
 await env.withSecurityRulesDisabled(c => updateDoc(doc(c.firestore(), 'live', 'T1_g-L-1'), { sets: [{ a: 25, b: 20 }, { a: 25, b: 27 }, { a: 15, b: 9 }], winner: 'a', cur: null }));
 await t('gara finita: niente formazione', assertFails(setDoc(doc(capB, 'lineups', 'T1_g-L-1_B_3'), LU('capB', { team: 'hb', side: 'B', set: 3, liberi: [] }))));
+// formazioni inviate: il capitano legge tutte quelle della sua squadra per una gara (anche a set finiti); l'altra squadra no
+await t('il capitano elenca le formazioni della sua squadra nella gara', assertSucceeds(getDocs(query(collection(capA, 'lineups'), where('mid', '==', 'T1_g-L-1'), where('team', '==', 'ha')))));
+await t('l\'account del codice anche', assertSucceeds(getDocs(query(collection(codeA, 'lineups'), where('mid', '==', 'T1_g-L-1'), where('team', '==', 'ha')))));
+await t('gli ospiti non elencano quelle di casa', assertFails(getDocs(query(collection(capB, 'lineups'), where('mid', '==', 'T1_g-L-1'), where('team', '==', 'ha')))));
+await t('senza indicare la squadra no', assertFails(getDocs(query(collection(capA, 'lineups'), where('mid', '==', 'T1_g-L-1')))));
 // album delle foto: pubblicano admin tornei e capitani delle squadre del torneo; tutti vedono; restano senza torneo
 await env.withSecurityRulesDisabled(async c => {
   const db = c.firestore();

@@ -1429,7 +1429,6 @@ async function saveLineup(d) {
   const data = { tid: d.tid, mid: d.mid, team: d.team, side: d.side, set: d.set, lineup: d.lineup, liberi: d.liberi || [], sign: d.sign || '', by: user.uid, at: Date.now() };
   await setDoc(doc(db, 'lineups', id), data);
   Store.applyRemote('myLineups', Object.assign({}, Store.state.myLineups || {}, { [id]: data }));
-  if (lineupUnsubs.has(id)) { lineupUnsubs.get(id)(); lineupUnsubs.delete(id); }
 }
 // ---------- album delle foto (sezione Foto) ----------
 // albums/{idTorneo}: nome, foto, spazio, copertina; photos/{idAlbum_xxx}: miniatura; photoFull/{id}: foto grande.
@@ -1500,19 +1499,18 @@ async function loadMatchLineups(mid) {
   const r = await getDoc(doc(db, 'referti', mid)).catch(() => null);
   return { caps: q.docs.map(d => d.data()), json: r && r.exists() ? r.data().json || '' : '' };
 }
-// il capitano segue le formazioni che può dare adesso (una per gara: il prossimo set)
-const lineupUnsubs = new Map();
-function watchMyLineups(ids) {
-  const want = new Set(ids || []);
-  [...lineupUnsubs.keys()].forEach(id => { if (!want.has(id)) { lineupUnsubs.get(id)(); lineupUnsubs.delete(id); } });
-  want.forEach(id => {
-    if (lineupUnsubs.has(id) || !user) return;
-    lineupUnsubs.set(id, onSnapshot(doc(db, 'lineups', id), snap => {
-      const cur = Object.assign({}, Store.state.myLineups || {});
-      if (snap.exists()) cur[id] = snap.data(); else delete cur[id];
-      Store.applyRemote('myLineups', cur);
+// il capitano segue tutte le formazioni della sua squadra nelle gare con il referto aperto (una lettura per gara)
+const lineupUnsubs = new Map(), lineupParts = {};
+function watchMyLineups(keys) {
+  const want = new Map((keys || []).map(k => [k.mid + '|' + k.team, k]));
+  [...lineupUnsubs.keys()].forEach(k => { if (!want.has(k)) { lineupUnsubs.get(k)(); lineupUnsubs.delete(k); delete lineupParts[k]; } });
+  want.forEach((k, key) => {
+    if (lineupUnsubs.has(key) || !user) return;
+    lineupUnsubs.set(key, onSnapshot(query(collection(db, 'lineups'), where('mid', '==', k.mid), where('team', '==', k.team)), snap => {
+      lineupParts[key] = Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+      Store.applyRemote('myLineups', Object.assign({}, ...Object.values(lineupParts)));
       refresh();
-    }, () => { lineupUnsubs.delete(id); }));   // formazione non ancora data (non leggibile): si riprova al prossimo giro
+    }, err => { console.warn('formazioni', err); lineupUnsubs.delete(key); }));
   });
 }
 

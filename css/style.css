@@ -2012,3 +2012,4 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .lu-home-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; padding: 8px 0; border-top: 1px solid rgba(0,0,0,.08); }
 .lu-home-row > div { display: grid; gap: 2px; min-width: 0; }
 .lu-home-row .muted { color: #5f6f67; }
+.lu-sentlist { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
