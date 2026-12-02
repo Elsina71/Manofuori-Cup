@@ -2701,8 +2701,10 @@
     const winner = lv.winner || (m.status === 'done' && VL.tally(vSets(m)).winner === 'h' ? 'a' : m.status === 'done' ? 'b' : null);
     const badge = live ? `<span class="live-badge live-blink"><i class="dot" aria-hidden="true"></i>${esc(t('liveBadge'))}</span>` : `<span class="lv-state">${esc(t(finished ? 'lvEnded' : 'lvWaiting'))}</span>`;
     // tabellone: per ogni squadra il nome, i punti del set (enormi), i set vinti; il pallone accanto a chi serve
-    const side = (k, name) => `<div class="lv-team lv-${k} ${winner === k ? 'win' : ''}"><div class="lv-name">${esc(name)}</div>
-      <div class="lv-pts">${last[k]}${serve === k ? '<i class="lv-ball" aria-label="' + esc(t('lvServe')) + '"></i>' : ''}</div>
+    // chi batte: etichetta gialla con il pallone sotto il nome (sempre dentro il riquadro, anche sul telefono)
+    const side = (k, name) => `<div class="lv-team lv-${k} ${winner === k ? 'win' : ''} ${serve === k ? 'serving' : ''}"><div class="lv-name">${esc(name)}</div>
+      <div class="lv-srv">${serve === k ? `<span class="lv-srv-tag"><i class="lv-ball" aria-hidden="true"></i>${esc(t('lvServe'))}</span>` : ''}</div>
+      <div class="lv-pts">${last[k]}</div>
       <div class="lv-won">${esc(t('lvSetsWon'))} <b>${won[k] || 0}</b></div></div>`;
     // successione dei punti in verticale: una riga per punto (dal più recente), il punteggio dopo il punto,
     // evidenziato dalla parte di chi l'ha fatto; i time-out su una riga a sé

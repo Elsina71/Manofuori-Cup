@@ -2013,3 +2013,9 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .lu-home-row > div { display: grid; gap: 2px; min-width: 0; }
 .lu-home-row .muted { color: #5f6f67; }
 .lu-sentlist { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+
+/* live: chi batte, sotto il nome della squadra (non più accanto al numero, che sul telefono finiva fuori schermo) */
+.lv-srv { min-height: 30px; display: flex; justify-content: center; align-items: center; }
+.lv-srv-tag { display: inline-flex; align-items: center; gap: 6px; background: var(--win); color: #0e1a22; font-weight: 900; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; border-radius: 999px; padding: 3px 10px 3px 4px; box-shadow: 0 0 0 4px rgba(255,212,59,.18); }
+.lv-srv-tag .lv-ball { position: static; width: 22px; height: 22px; min-width: 22px; min-height: 22px; box-shadow: none; border-radius: 50%; }
+.lv-team.serving .lv-pts { text-shadow: 0 0 28px rgba(255,212,59,.25); }
