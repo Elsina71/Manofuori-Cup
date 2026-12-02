@@ -2019,3 +2019,19 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .lv-srv-tag { display: inline-flex; align-items: center; gap: 6px; background: var(--win); color: #0e1a22; font-weight: 900; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; border-radius: 999px; padding: 3px 10px 3px 4px; box-shadow: 0 0 0 4px rgba(255,212,59,.18); }
 .lv-srv-tag .lv-ball { position: static; width: 22px; height: 22px; min-width: 22px; min-height: 22px; box-shadow: none; border-radius: 50%; }
 .lv-team.serving .lv-pts { text-shadow: 0 0 28px rgba(255,212,59,.25); }
+.vt-table .vt-pfs { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* classifica sul telefono: compatta, tutte le colonne (anche Pt F-S) dentro lo schermo */
+@media (max-width: 560px) {
+  .vt-table { font-size: 13px; }
+  .vt-table th, .vt-table td { padding: 7px 3px; }
+  .vt-table th { font-size: 10.5px; letter-spacing: 0; }
+  .vt-table td:nth-child(2) { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vt-table .vt-pfs { font-size: 12.5px; }
+}
+@media (max-width: 380px) {
+  .vt-table { font-size: 12px; }
+  .vt-table th, .vt-table td { padding: 6px 2px; }
+  .vt-table th { font-size: 9.5px; }
+  .vt-table td:nth-child(2) { max-width: 74px; }
+  .vt-table .vt-pfs { font-size: 11.5px; }
+}

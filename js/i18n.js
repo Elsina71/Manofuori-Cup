@@ -850,7 +850,7 @@ const I18n = (() => {
       vtColSL: "SP",
       vtColQS: "QS",
       vtColQST: "Quoziente set (set vinti / set persi)",
-      vtColPW: "PF",
+      vtColPW: "PF", vtColPFS: "Pt F-S", vtColPFST: "Punti fatti e subiti in tutte le gare giocate",
       vtColPL: "PS",
       vtColQP: "QP",
       vtColQPT: "Quoziente punti (punti fatti / punti subiti)",

@@ -3113,10 +3113,10 @@
       const st = vStandings(tour, g.id);
       return `<div class="card"><h2>${esc(t('vtGroup', { g: g.id }))}</h2><div class="table-wrap"><table class="table vt-table">
         <thead><tr><th class="num">#</th><th>${esc(t('vtTeam'))}</th><th class="num" title="${esc(t('vtColPtsT'))}">${esc(t('vtColPts'))}</th><th class="num" title="${esc(t('vtColGT'))}">${esc(t('vtColG'))}</th><th class="num" title="${esc(t('vtColWT'))}">${esc(t('vtColW'))}</th><th class="num" title="${esc(t('vtColLT'))}">${esc(t('vtColL'))}</th>
-          <th class="num hide-sm">${esc(t('vtColSW'))}</th><th class="num hide-sm">${esc(t('vtColSL'))}</th><th class="num" title="${esc(t('vtColQST'))}">${esc(t('vtColQS'))}</th><th class="num hide-sm">${esc(t('vtColPW'))}</th><th class="num hide-sm">${esc(t('vtColPL'))}</th><th class="num" title="${esc(t('vtColQPT'))}">${esc(t('vtColQP'))}</th></tr></thead>
+          <th class="num hide-sm">${esc(t('vtColSW'))}</th><th class="num hide-sm">${esc(t('vtColSL'))}</th><th class="num" title="${esc(t('vtColQST'))}">${esc(t('vtColQS'))}</th><th class="num vt-pfs" title="${esc(t('vtColPFST'))}">${esc(t('vtColPFS'))}</th><th class="num" title="${esc(t('vtColQPT'))}">${esc(t('vtColQP'))}</th></tr></thead>
         <tbody>${st.map(r => `<tr class="${qual.goldPer && r.pos <= qual.goldPer ? 'qualified' : qual.silverPer && r.pos <= (qual.goldPer || 0) + qual.silverPer ? 'qualified-silver' : ''}">
           <td class="num">${r.pos}</td><td>${esc(vTeamName(tour, r.id))}</td><td class="num"><strong>${r.pts}</strong></td><td class="num">${r.g}</td><td class="num">${r.w}</td><td class="num">${r.l}</td>
-          <td class="num hide-sm">${r.sw}</td><td class="num hide-sm">${r.sl}</td><td class="num">${fmtQ(r.qs)}</td><td class="num hide-sm">${r.pw}</td><td class="num hide-sm">${r.pl}</td><td class="num">${fmtQ(r.qp)}</td></tr>`).join('')}</tbody>
+          <td class="num hide-sm">${r.sw}</td><td class="num hide-sm">${r.sl}</td><td class="num">${fmtQ(r.qs)}</td><td class="num vt-pfs">${r.pw}-${r.pl}</td><td class="num">${fmtQ(r.qp)}</td></tr>`).join('')}</tbody>
       </table></div><p class="muted small">${esc(t('vtTiebreak'))}</p></div>`;
     }).join('');
   }
