@@ -907,7 +907,7 @@ const I18n = (() => {
       userCreatedCaptain: "Account creato e abilitato come capitano: {e}",
       tmNotCaptain: "Per iscrivere una squadra l’organizzatore deve abilitarti come capitano. Contatta l’organizzatore indicando l’email del tuo account.",
       vmLive: "In diretta",
-      vmRefDone: "Referto chiuso", vmClose: "Chiudi la gara", vmCloseConfirm: "Chiudere la gara {h} – {a} con il risultato del referto {r}? Il referto risulta chiuso e il risultato va in calendario e in classifica (poi va omologato).", vmClosed: "Gara chiusa: risultato in calendario e in classifica, in attesa di omologazione.", vmRefToClose: "Finita · referto da chiudere",
+      vmRefDone: "Referto chiuso", vmClose: "Chiudi la gara", vmCloseConfirm: "Chiudere la gara {h} – {a} con il risultato del referto {r}? Il referto risulta chiuso e il risultato va in calendario e in classifica (poi va omologato).", vmClosed: "Gara chiusa: risultato in calendario e in classifica, in attesa di omologazione.", vmClosing: "Chiusura della gara e preparazione del PDF del referto…", vmClosedPdf: "PDF del referto archiviato (Referti del torneo).", vmClosedNoPdf: "PDF del referto non creato: riprova dal tablet del refertista.", vmRefToClose: "Finita · referto da chiudere",
       vmFromRef: "Riporta il risultato del referto",
       vmFromRefDone: "Risultato del referto riportato in classifica.",
       vmRefBad: "Il risultato del referto non va bene per questa gara: {e} Correggilo a mano con «Risultato».",

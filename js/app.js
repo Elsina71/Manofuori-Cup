@@ -3321,10 +3321,25 @@
       if (err) return warn('vmRefBad', { e: t(err) });
       if (!confirmed('vmCloseConfirm', { r: vLiveText(lv), h: vTeamName(tour, m.home), a: vTeamName(tour, m.away) })) return;
       el.disabled = true;
-      window.Cloud.closeReferto(m.id)
-        .then(() => window.Cloud.updateVMatch(m.id, { sets: sets.map(([h, a]) => ({ h, a })), status: 'done', by: (window.Cloud.user.email || '').toLowerCase() }))
-        .then(() => { ui.flash = { text: t('vmClosed') }; render(); })
-        .catch(e => { el.disabled = false; vErr(e); });
+      ui.flash = { text: t('vmClosing') }; render();
+      (async () => {
+        // referto completo: si segna chiuso e se ne crea il PDF (come quando lo chiude il refertista)
+        const ref = await window.Cloud.loadRefertoDoc(m.id);
+        let rm = null; try { rm = ref && ref.json ? JSON.parse(ref.json) : null; } catch (e) { rm = null; }
+        let pdfOk = false;
+        if (rm && (rm.events || []).length) {
+          rm.closedAt = new Date().toISOString();
+          try {
+            const pdf = await buildRefertoPdf(rm);
+            const [tid, ...rest] = m.id.split('_');
+            await window.Cloud.saveRefertoPdf(m.id, { tid, key: rest.join('_'), status: 'finished', version: `${rm.closedAt}:${rm.events.length}`, name: pdf.name }, pdf.b64);
+            pdfOk = true;
+          } catch (e) { console.warn('pdf', e); }
+        }
+        await window.Cloud.closeReferto(m.id, rm ? JSON.stringify(rm) : null);
+        await window.Cloud.updateVMatch(m.id, { sets: sets.map(([h, a]) => ({ h, a })), status: 'done', by: (window.Cloud.user.email || '').toLowerCase() });
+        ui.flash = { type: pdfOk || !rm ? '' : 'warn', text: t('vmClosed') + (pdfOk ? ' ' + t('vmClosedPdf') : rm ? ' ' + t('vmClosedNoPdf') : '') }; render();
+      })().catch(e => { el.disabled = false; vErr(e); });
     },
     'vm-fromref': el => {
       const m = vmById(el.dataset.id), tour = m && vtById(m.tid), lv = m && vLive(m);
@@ -4537,6 +4552,28 @@
       <p class="muted small">${esc(t('luImgHelp'))}</p>
       <div class="lu-dl-grid">${items.map(x => `<figure><img src="${x.url}" alt="${esc(t('luSetN', { n: x.n }))}"><figcaption><strong>${esc(t('luSetN', { n: x.n }))}</strong>
         <a class="btn small" href="${x.url}" download="${esc(x.file)}"><i class="ti ti-download" aria-hidden="true"></i> ${esc(t('luImgDownload'))}</a></figcaption></figure>`).join('')}</div></div>`;
+  }
+
+  // PDF del referto creato dall'admin (gara chiusa da qui): stesso programma del tablet, in un riquadro nascosto
+  function refertoPdfFrame() {
+    return new Promise((resolve, reject) => {
+      const old = document.getElementById('pdfBuildFrame');
+      if (old && old.contentWindow && old.contentWindow.ScoresheetPDF) return resolve(old.contentWindow);
+      if (old) old.remove();
+      const f = document.createElement('iframe');
+      f.id = 'pdfBuildFrame'; f.src = 'referto-indoor/pdf-build.html'; f.title = 'PDF'; f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:absolute;width:1px;height:1px;left:-9999px;top:0;border:0;';
+      const to = setTimeout(() => reject(new Error('pdf-frame')), 20000);
+      f.onload = () => { clearTimeout(to); f.contentWindow && f.contentWindow.ScoresheetPDF ? resolve(f.contentWindow) : reject(new Error('pdf-frame')); };
+      document.body.appendChild(f);
+    });
+  }
+  async function buildRefertoPdf(m) {
+    const w = await refertoPdfFrame();
+    const f = await w.ScoresheetPDF.generate(m, w.Rules.replay(m), { draft: !m.closedAt, teamName: tm => (m.teams[tm] && m.teams[tm].name) || 'Squadra ' + tm });
+    const buf = new Uint8Array(await f.blob.arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return { name: f.name, b64: btoa(bin) };
   }
 
   // PDF archiviato di un referto: anteprima, download o apertura in una nuova scheda.

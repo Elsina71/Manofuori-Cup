@@ -1244,12 +1244,12 @@ async function openReferto(tid, key, a, b, court, info) {
 
 // Solo admin (generale o dei tornei): cancella referto, punteggio pubblico e PDF archiviati di una gara.
 // Solo admin (generale o tornei): chiude il referto lasciato aperto (gara finita): referto e punteggio pubblico "chiusi".
-async function closeReferto(id) {
+async function closeReferto(id, json) {
   if (!canTour()) throw Object.assign(new Error('permission-denied'), { code: 'permission-denied' });
   const now = Date.now(), b = writeBatch(db);
   b.set(doc(db, 'live', id), { status: 'finished', cur: null, updated: now }, { merge: true });
   const r = await getDoc(doc(db, 'referti', id)).catch(() => null);
-  if (r && r.exists()) b.update(doc(db, 'referti', id), { status: 'finished', closedAt: now, updated: now, updatedBy: (user.email || '').toLowerCase() });
+  if (r && r.exists()) b.update(doc(db, 'referti', id), Object.assign({ status: 'finished', closedAt: now, updated: now, updatedBy: (user.email || '').toLowerCase() }, json ? { json } : {}));
   await b.commit();
 }
 async function resetReferto(id) {
@@ -1282,6 +1282,24 @@ function watchReferti(tid) {
     Store.applyRemote('pdf-loaded');
     refresh();
   }, onError));
+}
+
+// Solo admin: referto completo di una gara (per creare il PDF quando l'admin chiude la gara)
+async function loadRefertoDoc(id) {
+  if (!canTour()) return null;
+  const r = await getDoc(doc(db, 'referti', id)).catch(() => null);
+  return r && r.exists() ? r.data() : null;
+}
+// PDF archiviato del referto (come lo salva il tablet): refertiPdf/{id} con i dati, parti da ~700 kB in refertiPdf/{id}_n
+const PDF_PART = 700000;
+async function saveRefertoPdf(id, meta, b64) {
+  if (!canTour()) throw Object.assign(new Error('permission-denied'), { code: 'permission-denied' });
+  const parts = Math.max(1, Math.ceil(b64.length / PDF_PART));
+  const common = { tid: meta.tid, key: meta.key, ref: id, status: meta.status, version: meta.version, name: meta.name, parts, updated: Date.now() };
+  const b = writeBatch(db);
+  b.set(doc(db, 'refertiPdf', id), Object.assign({ part: 0, data: '' }, common));
+  for (let i = 1; i <= parts; i++) b.set(doc(db, 'refertiPdf', `${id}_${i}`), Object.assign({}, common, { part: i, data: b64.slice((i - 1) * PDF_PART, i * PDF_PART) }));
+  await b.commit();
 }
 
 // Contenuto di un PDF archiviato (base64), ricomposto dalle sue parti.
@@ -1525,7 +1543,7 @@ function watchMyLineups(keys) {
 
 window.Cloud = {
   watchLive,
-  closeReferto,
+  closeReferto, loadRefertoDoc, saveRefertoPdf,
   watchAlbums, loadPhotos, loadPhotoFull, ensureAlbum, addPhoto, deletePhoto, setAlbumLimit, deleteAlbum,
   watchEditorial,
   saveLineup,
