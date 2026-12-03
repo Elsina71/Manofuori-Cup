@@ -1353,7 +1353,7 @@ async function addScorer(email, password, court, tid) {
 // ---------- arbitri (admin tornei) ----------
 // L'arbitro è un account come quelli dei campi (scorers/{email}, kind 'ref') ma compila il referto solo delle gare
 // a cui è assegnato (vmatches.referee = suo uid). Account creato con l'app separata, così l'admin resta collegato.
-async function addReferee(name, email, password) {
+async function addReferee(name, email, password, phone) {
   if (!canRefs()) throw Object.assign(new Error('permission-denied'), { code: 'permission-denied' });
   // senza email: accesso con il codice (account interno creato qui, l'arbitro non si registra)
   let code = '';
@@ -1372,13 +1372,19 @@ async function addReferee(name, email, password) {
     if (m && m.exists()) { await signOut(second); throw Object.assign(new Error('ref-member'), { code: 'ref-member' }); }
   }
   await signOut(second);
-  await setDoc(doc(db, 'scorers', email), Object.assign({ kind: 'ref', name: name.trim(), uid, court: '', tid: '', created: Date.now() }, code ? { code } : {}));
+  await setDoc(doc(db, 'scorers', email), Object.assign({ kind: 'ref', name: name.trim(), uid, court: '', tid: '', created: Date.now() }, code ? { code } : {}, phone ? { phone } : {}));
   return { uid, code, email };
+}
+// Telefono dell'arbitro (per la convocazione via WhatsApp): lo vedono solo admin e responsabili arbitri
+function setRefPhone(email, phone) {
+  if (!canRefs()) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
+  return updateDoc(doc(db, 'scorers', email), { phone: phone || '' });
 }
 // Nuovo codice per un arbitro: nuovo accesso, le gare designate passano al nuovo, il codice vecchio non entra più
 async function renewRefereeCode(oldEmail, oldUid, name) {
   if (!canRefs()) return null;
-  const r = await addReferee(name, '', '');
+  const old = await getDoc(doc(db, 'scorers', oldEmail)).catch(() => null);
+  const r = await addReferee(name, '', '', old && old.exists() ? old.data().phone || '' : '');
   const batch = writeBatch(db);
   if (oldUid) (await getDocs(query(collection(db, 'vmatches'), where('referee', '==', oldUid)))).docs.forEach(d => batch.update(d.ref, { referee: r.uid, updated: Date.now() }));
   batch.delete(doc(db, 'scorers', oldEmail));
@@ -1543,6 +1549,7 @@ function watchMyLineups(keys) {
 
 window.Cloud = {
   watchLive,
+  setRefPhone,
   closeReferto, loadRefertoDoc, saveRefertoPdf,
   watchAlbums, loadPhotos, loadPhotoFull, ensureAlbum, addPhoto, deletePhoto, setAlbumLimit, deleteAlbum,
   watchEditorial,

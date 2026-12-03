@@ -4367,6 +4367,33 @@
     }
     return (ui.scorers || []).filter(x => x.kind === 'ref').sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }
+  // ---------- convocazione via WhatsApp ----------
+  // numero solo cifre; un cellulare italiano senza prefisso prende il +39
+  const refPhoneClean = v => String(v || '').replace(/[^\d+]/g, '').replace(/^00/, '+');
+  const waNumber = p => { const d = refPhoneClean(p).replace(/^\+/, ''); return /^3\d{8,9}$/.test(d) ? '39' + d : d; };
+  function refWaText(m, r) {
+    const tour = vtById(m.tid) || { name: '', level: '' };
+    const day = m.date ? new Date(m.date + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    const [gym, ...addr] = String(m.place || '').split(' – ');
+    return [
+      `Caro/a ${r.name}, sei stato/a convocato/a per una gara della Manofuori Cup`,
+      '',
+      `${tour.name}${tour.level ? ` (${tour.level})` : ''}`,
+      `${vTeamName(tour, m.home)} - ${vTeamName(tour, m.away)}`,
+      [day, m.time ? `ore ${m.time}` : ''].filter(Boolean).join(', ') || '—',
+      gym || '—',
+      addr.join(' – ') || '',
+      '',
+      `Vai sulla app per confermare la convocazione: ${location.origin}/${r.code ? '#/codice/' + r.code : '#/mine'}`
+    ].filter((x, i, a) => x !== '' || (a[i - 1] !== '' && i > 0)).join('\n');
+  }
+  function refWaLink(m) {
+    const r = refList().find(x => x.uid === m.referee);
+    if (!r) return '';
+    const num = r.phone ? waNumber(r.phone) : '';
+    return `https://wa.me/${num}?text=${encodeURIComponent(refWaText(m, r))}`;
+  }
+
   function viewRefs() {
     const refs = refList();
     const tours = (S().vtours || []).filter(x => x.status !== 'done').slice().sort((a, b) => (teamLevels().indexOf(a.level) + 1 || 99) - (teamLevels().indexOf(b.level) + 1 || 99) || a.name.localeCompare(b.name));
@@ -4403,6 +4430,7 @@
             ${!m.referee && soon(m) ? `<span class="badge ref-no"><i class="ti ti-alarm" aria-hidden="true"></i> ${esc(t('refSoonNoRef'))}</span>` : ''}</div>
           <div class="ref-pick"><select data-change="ref-assign" data-id="${m.id}" aria-label="${esc(t('refOf'))}" ${refs.length ? '' : 'disabled'}>${opts(m)}</select>
             ${m.referee ? (m.refConfirmedAt ? `<span class="badge st-done"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t('refConfirmed'))}</span>` : m.refDeclinedAt ? `<span class="badge ref-no"><i class="ti ti-x" aria-hidden="true"></i> ${esc(t('refDeclined'))}</span>` : `<span class="badge ref-todo">${esc(t('refToConfirm'))}</span>`)
+              + ` <a class="btn small wa-btn" href="${esc(refWaLink(m))}" target="_blank" rel="noopener"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i> ${esc(t('refWa'))}</a>`
               + ` <button class="btn small danger" data-action="ref-revoke" data-id="${m.id}"><i class="ti ti-user-x" aria-hidden="true"></i> ${esc(t('refRevoke'))}</button>` : ''}</div></li>`;
     const groups = [];
     shown.forEach(x => { const k = byDay ? (x.m.date || '') : x.tour.id; let g = groups.find(y => y.k === k); if (!g) groups.push(g = { k, tour: x.tour, items: [] }); g.items.push(x); });
@@ -4413,12 +4441,14 @@
       <details class="card sub-form" data-keep="ref-new" ${keepOpen('ref-new', !refs.length)}><summary><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refNew'))}</summary>
         <form class="grid-form" data-form="ref-add" autocomplete="off">
           <label>${esc(t('refName'))}<input name="name" required maxlength="80"></label>
+          <label>${esc(t('refPhone'))} <small class="muted">${esc(t('refOptional'))}</small><input name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="347 123 4567"></label>
           <label>Email <small class="muted">${esc(t('refOptional'))}</small><input name="email" type="email" autocapitalize="off" spellcheck="false"></label>
           <label>${esc(t('scorerPassword'))} <small class="muted">${esc(t('refOptional'))}</small><input name="password" type="text" minlength="6" autocapitalize="off" spellcheck="false"></label>
           <div class="form-actions"><button class="btn primary"><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refAdd'))}</button></div>
         </form><p class="muted small">${esc(t('refNewHelp'))}</p></details>
       <div class="card"><h2>${esc(t('refListTitle'))} (${refs.length})</h2>
-        ${!ui.scorers ? `<p class="muted">${esc(t('loading'))}</p>` : refs.length ? `<ul class="reg-list">${refs.map(r => `<li><span><strong>${esc(r.name)}</strong> <span class="badge">${esc(t(count(r.uid) === 1 ? 'refGames1' : 'refGames', { n: count(r.uid) }))}</span><br>${r.code ? `<small class="muted">${esc(t('refCodeLbl'))}</small> <code class="code-pill">${esc(r.code)}</code>` : `<small class="muted">${esc(r.email)}</small>`}</span>
+        ${!ui.scorers ? `<p class="muted">${esc(t('loading'))}</p>` : refs.length ? `<ul class="reg-list">${refs.map(r => `<li><span><strong>${esc(r.name)}</strong> <span class="badge">${esc(t(count(r.uid) === 1 ? 'refGames1' : 'refGames', { n: count(r.uid) }))}</span><br>${r.code ? `<small class="muted">${esc(t('refCodeLbl'))}</small> <code class="code-pill">${esc(r.code)}</code>` : `<small class="muted">${esc(r.email)}</small>`}
+          <br><small class="muted"><i class="ti ti-phone" aria-hidden="true"></i> ${r.phone ? esc(fmtPhone(r.phone)) : esc(t('refNoPhone'))}</small> <button class="btn small" data-action="ref-phone" data-email="${esc(r.email)}" data-v="${esc(r.phone || '')}">${esc(t(r.phone ? 'refPhoneEdit' : 'refPhoneAdd'))}</button></span>
           <span class="btn-row">${r.code ? `<button class="btn small" data-action="ref-code-copy" data-code="${esc(r.code)}" data-name="${esc(r.name)}"><i class="ti ti-link" aria-hidden="true"></i> ${esc(t('tmCodeCopy'))}</button>
           <button class="btn small" data-action="ref-code-renew" data-email="${esc(r.email)}" data-uid="${esc(r.uid || '')}" data-name="${esc(r.name)}"><i class="ti ti-refresh" aria-hidden="true"></i> ${esc(t('tmCodeNew'))}</button>`
           : `<button class="btn small" data-action="ref-resetpw" data-email="${esc(r.email)}"><i class="ti ti-mail-forward" aria-hidden="true"></i> ${esc(t('userResetPw'))}</button>`}
@@ -4872,6 +4902,13 @@
       window.Cloud.declineReferee(m.id, t('refDeclineNotice', { n: sc.name || '', g: refMatchLine(m) }))
         .then(() => { ui.flash = { text: t('refDeclineDone') }; render(); }).catch(e => { el.disabled = false; vErr(e); });
     },
+    'ref-phone': el => {
+      const v = prompt(t('refPhoneAsk'), el.dataset.v || '');
+      if (v == null) return;
+      const phone = refPhoneClean(v);
+      window.Cloud.setRefPhone(el.dataset.email, phone).then(() => { const r = (ui.scorers || []).find(x => x.email === el.dataset.email); if (r) r.phone = phone; ui.flash = { text: t('saved') }; render(); })
+        .catch(e => warn('scorerErr', { code: e.code || e.message }));
+    },
     'ref-filter-reset': () => { ui.refF = { group: (ui.refF || {}).group || '' }; ui.refFree = false; render(); },
     'ref-revoke': el => {
       const m = vmById(el.dataset.id);
@@ -5009,8 +5046,9 @@
       const btn = f.querySelector('button.primary'); btn.disabled = true;
       const name = f.name.value.trim(), email = f.email.value.trim();
       if (email && f.password.value.length < 6) { btn.disabled = false; return warn('refNeedPw'); }
-      window.Cloud.addReferee(name, email, f.password.value)
-        .then(res => { ui.scorers = (ui.scorers || []).filter(x => x.email !== res.email).concat([Object.assign({ email: res.email, kind: 'ref', name, uid: res.uid }, res.code ? { code: res.code } : {})]); (ui.keep || {})['ref-new'] = false; ui.flash = { text: res.code ? t('refAddedCode', { n: name, c: res.code }) : t('refAdded', { n: name, e: email }) }; render(); })
+      const phone = refPhoneClean(f.phone ? f.phone.value : '');
+      window.Cloud.addReferee(name, email, f.password.value, phone)
+        .then(res => { ui.scorers = (ui.scorers || []).filter(x => x.email !== res.email).concat([Object.assign({ email: res.email, kind: 'ref', name, uid: res.uid, phone }, res.code ? { code: res.code } : {})]); (ui.keep || {})['ref-new'] = false; ui.flash = { text: res.code ? t('refAddedCode', { n: name, c: res.code }) : t('refAdded', { n: name, e: email }) }; render(); })
         .catch(err => { btn.disabled = false; warn(err.code === 'ref-exists' ? 'refExists' : err.code === 'ref-member' ? 'refMember' : 'scorerErr', { code: err.code || err.message }); });
     },
     'scorer-add': f => {
@@ -5075,7 +5113,7 @@
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
   const CASH_FORMS = new Set(['ca-save']);
-  const REFS_ACTIONS = new Set(['ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
+  const REFS_ACTIONS = new Set(['ref-phone', 'ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
   const REF_ACTIONS = new Set(['ref-confirm', 'ref-decline', 'tm-nums-edit', 'notice-dismiss']);   // arbitro
   const SCORER_ACTIONS = new Set(['vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'pdf-view', 'pdf-zip']);
   const PUBLIC_FORMS = new Set(['tm-codelogin', 'login', 'register', 'complete-profile']);

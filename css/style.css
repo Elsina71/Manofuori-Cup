@@ -2035,3 +2035,5 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
   .vt-table td:nth-child(2) { max-width: 74px; }
   .vt-table .vt-pfs { font-size: 11.5px; }
 }
+.wa-btn { background: #25d366 !important; color: #fff !important; border-color: #25d366 !important; }
+.wa-btn:hover { filter: brightness(.95); }
