@@ -4441,7 +4441,7 @@
       <details class="card sub-form" data-keep="ref-new" ${keepOpen('ref-new', !refs.length)}><summary><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refNew'))}</summary>
         <form class="grid-form" data-form="ref-add" autocomplete="off">
           <label>${esc(t('refName'))}<input name="name" required maxlength="80"></label>
-          <label>${esc(t('refPhone'))} <small class="muted">${esc(t('refOptional'))}</small><input name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="347 123 4567"></label>
+          <label>${esc(t('refPhone'))} <small class="muted">${esc(t('refOptionalM'))}</small><input name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="347 123 4567"></label>
           <label>Email <small class="muted">${esc(t('refOptional'))}</small><input name="email" type="email" autocapitalize="off" spellcheck="false"></label>
           <label>${esc(t('scorerPassword'))} <small class="muted">${esc(t('refOptional'))}</small><input name="password" type="text" minlength="6" autocapitalize="off" spellcheck="false"></label>
           <div class="form-actions"><button class="btn primary"><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refAdd'))}</button></div>
