@@ -907,7 +907,7 @@ const I18n = (() => {
       userCreatedCaptain: "Account creato e abilitato come capitano: {e}",
       tmNotCaptain: "Per iscrivere una squadra l’organizzatore deve abilitarti come capitano. Contatta l’organizzatore indicando l’email del tuo account.",
       vmLive: "In diretta",
-      vmRefDone: "Referto chiuso",
+      vmRefDone: "Referto chiuso", vmRefToClose: "Finita · referto da chiudere",
       vmFromRef: "Riporta il risultato del referto",
       vmFromRefDone: "Risultato del referto riportato in classifica.",
       vmRefBad: "Il risultato del referto non va bene per questa gara: {e} Correggilo a mano con «Risultato».",

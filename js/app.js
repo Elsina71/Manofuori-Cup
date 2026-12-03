@@ -2534,12 +2534,13 @@
   // colore del livello (tonalità fissa per nome, mai viola), per la riga colorata della scheda
   const LEVEL_HUES = [205, 158, 24, 352, 42, 188, 128, 8];
   const levelHue = l => LEVEL_HUES[[...String(l)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % LEVEL_HUES.length];
-  const vIsLive = m => { const lv = m.status !== 'done' && vLive(m); return !!lv && lv.status === 'live' && !!((lv.sets || []).length || lv.cur); };
-  const vNextMatch = tour => vtMatches(tour.id).filter(m => m.status !== 'done' && !vIsLive(m) && m.date && m.date >= todayStr())
+  const vRefEnded = lv => !!lv && (lv.status === 'finished' || !!lv.winner || !!lv.outcome) && !!(lv.sets || []).length;   // gara finita nel referto (chiuso o no)
+  const vIsLive = m => { const lv = m.status !== 'done' && vLive(m); return !!lv && lv.status === 'live' && !vRefEnded(lv) && !!((lv.sets || []).length || lv.cur); };
+  const vNextMatch = tour => vtMatches(tour.id).filter(m => m.status !== 'done' && !vIsLive(m) && !vRefEnded(vLive(m)) && m.date && m.date >= todayStr())
     .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
   // gare in corso con il referto elettronico: risultato in diretta con la scritta LIVE rossa lampeggiante
   function vtLiveBox(tour) {
-    const rows = vtMatches(tour.id).filter(m => { const lv = m.status !== 'done' && vLive(m); return lv && lv.status === 'live' && ((lv.sets || []).length || lv.cur); });
+    const rows = vtMatches(tour.id).filter(vIsLive);
     if (!rows.length) return '';
     return `<div class="tlive"><span class="tnext-lbl">${esc(t(rows.length > 1 ? 'vtLiveNowN' : 'vtLiveNow'))}</span>${rows.slice(0, 4).map(m => { const lv = vLive(m); return `<div class="tlive-row">
       <span class="live-badge live-blink"><i class="dot" aria-hidden="true"></i>${esc(t('liveBadge'))}</span>
@@ -3032,14 +3033,14 @@
     const r = done ? VL.tally(vSets(m)) : null;
     const editing = ui.vmEdit === m.id && vCanScore(tour, m);
     const lv = vLive(m);
-    const liveNow = !done && lv && lv.status === 'live' && ((lv.sets || []).length || lv.cur);
-    const refDone = !done && lv && lv.status === 'finished' && (lv.sets || []).length;
+    const liveNow = vIsLive(m);
+    const refDone = !done && vRefEnded(lv), refOpen = refDone && lv.status !== 'finished';
     const name = (id, w) => `<span class="${w ? 'vm-win' : ''}">${esc(vTeamName(tour, id))}</span>`;
     return `<li class="vm-row ${done ? 'done' : ''} ${liveNow ? 'is-live' : ''}" id="vm-${m.id}">
       <div class="vm-teams">${name(m.home, r && r.winner === 'h')} <span class="muted">–</span> ${name(m.away, r && r.winner === 'a')}</div>
       <div class="vm-score">${done ? `<strong>${vResult(m)}</strong> <small class="muted">(${esc(vSetsText(m))})</small> ${m.approvedAt ? `<span class="badge st-done"><i class="ti ti-rosette-discount-check" aria-hidden="true"></i> ${esc(t('vmApproved'))}</span>` : `<span class="badge ref-todo">${esc(t('vmPending'))}</span>`}`
         : liveNow ? `<span class="badge live-b">${esc(t('vmLive'))}</span> <strong>${esc(vLiveText(lv))}</strong>`
-        : refDone ? `<span class="badge warn-b">${esc(t('vmRefDone'))}</span> <strong>${esc(vLiveText(lv))}</strong>`
+        : refDone ? `<span class="badge warn-b">${esc(t(refOpen ? 'vmRefToClose' : 'vmRefDone'))}</span> <strong>${esc(vLiveText(lv))}</strong>`
         : `<span class="muted small">${esc(t('vmToPlay'))}</span>`}</div>
       <div class="vm-when muted small">${m.date || m.time ? `<i class="ti ti-calendar" aria-hidden="true"></i> ${esc(vWhen(m))}` : esc(t('vmNoDate'))}${m.place ? ` · <i class="ti ti-map-pin" aria-hidden="true"></i> ${esc(m.place)}` : ''}${m.mode === 'bo5' ? ` · ${esc(t('vmBo5'))}` : ''}${m.refereeName && (tourAdmin() || scorer()) ? ` · <i class="ti ti-user-shield" aria-hidden="true"></i> ${esc(m.refereeName)}` : ''}</div>
       ${liveNow ? `<div class="vm-follow"><a class="btn small tlive-follow" href="#/live/${encodeURIComponent(m.id)}"><i class="ti ti-broadcast" aria-hidden="true"></i> ${esc(t('lvFollow'))}</a></div>` : ''}
@@ -3312,8 +3313,8 @@
     'vm-lineups': el => { vmLineupsDialog(el.dataset.id); },
     'vm-fromref': el => {
       const m = vmById(el.dataset.id), tour = m && vtById(m.tid), lv = m && vLive(m);
-      if (!m || !vCanScore(tour, m) || !lv || lv.status !== 'finished') return;
-      const sets = (lv.sets || []).map(([a, b]) => [Number(a), Number(b)]);
+      if (!m || !vCanScore(tour, m) || !vRefEnded(lv)) return;
+      const sets = (lv.sets || []).map(x => (Array.isArray(x) ? [Number(x[0]), Number(x[1])] : [Number(x.a), Number(x.b)]));
       const err = VL.checkSets(sets, m.mode === 'bo5' ? 'bo5' : '3');
       if (err) return warn('vmRefBad', { e: t(err) });
       window.Cloud.updateVMatch(m.id, { sets: sets.map(([h, a]) => ({ h, a })), status: 'done', by: (window.Cloud.user.email || '').toLowerCase() })
