@@ -1945,30 +1945,10 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 
 /* "Gare in corso" in cima alla pagina: tutte le gare LIVE, ben visibili */
 .livetop { margin: 4px 0 18px; }
-.livetop h2 { display: flex; align-items: center; gap: 10px; font-size: 1.25rem; margin: 0 0 10px; }
-.livetop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.livetop-card { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; text-decoration: none; color: #f4f7f9; background: linear-gradient(160deg, #1d3442, #0e1a22); border: 2px solid #e03131; box-shadow: 0 8px 22px rgba(0,0,0,.25); }
-.livetop-card:hover { transform: translateY(-1px); }
-.livetop-tour { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #93a6b4; }
-.livetop-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 2.2ch; align-items: center; gap: 10px; }
-.livetop-team { font-size: 1.15rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.livetop-team.srv::after { content: ' ●'; color: #ffd43b; font-size: .8em; }
-.livetop-sets { font-size: 1rem; font-weight: 900; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,.12); text-align: center; }
-.livetop-pts { font-size: 2.1rem; font-weight: 900; line-height: 1; text-align: right; font-variant-numeric: tabular-nums; color: #ffd43b; }
-.livetop-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #93a6b4; margin-top: 2px; }
+.livetop h2 { display: flex; align-items: center; gap: 10px; }
 /* riga della gara: i nomi delle squadre non si schiacciano mai; sul telefono squadre sopra e risultato sotto */
 .vm-row { grid-template-columns: minmax(min(12em, 100%), 1fr) auto; }
 @media (max-width: 560px) { .vm-row { grid-template-columns: minmax(0, 1fr); } .vm-row > * { grid-column: 1 !important; } .vm-row .vm-score { justify-self: start; text-align: left; white-space: normal; } .vm-row > .btn { grid-row: auto; justify-self: start; } }
-/* Gare in corso: i punti a due cifre restano dentro la scheda */
-.livetop-row { grid-template-columns: minmax(0, 1fr) auto minmax(2.4ch, auto); }
-.livetop-pts { min-width: 2.4ch; padding-right: 2px; font-family: Inter, system-ui, sans-serif; letter-spacing: -.02em; }
-.livetop-card { overflow: hidden; }
-/* Gare in corso: set e punti più verso il centro, lontani dal bordo destro, su tutti i telefoni */
-.livetop-card { padding: 14px clamp(22px, 7vw, 40px) 14px 16px; }
-.livetop-row { grid-template-columns: minmax(0, 1fr) auto 3ch; column-gap: clamp(12px, 4vw, 24px); }
-.livetop-pts { font-size: clamp(1.7rem, 8.5vw, 2.1rem); min-width: 0; padding-right: 0; text-align: center; }
-.livetop-sets { min-width: 1.9em; }
-.livetop-card { padding-right: clamp(30px, 11vw, 64px); }
 
 /* ===== Foto: album dei tornei ===== */
 .ph-albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
@@ -2037,3 +2017,47 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 }
 .wa-btn { background: #25d366 !important; color: #fff !important; border-color: #25d366 !important; }
 .wa-btn:hover { filter: brightness(.95); }
+
+/* ===== "Le gare di oggi" (prima pagina) ===== */
+.td-sec { margin: 4px 0 18px; }
+.td-sec h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; font-size: 1.25rem; margin: 0 0 10px; }
+.td-sec h2 small { font-family: Inter, system-ui, sans-serif; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.td-sec h2 small::first-letter { text-transform: uppercase; }
+.td-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.td-card { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: stretch; border-radius: 14px; overflow: hidden; text-decoration: none; color: var(--text); background: var(--surface); border: 1px solid var(--border); box-shadow: inset 5px 0 0 hsl(var(--lv, 158) 55% 45%); }
+.td-card:hover { transform: translateY(-1px); }
+.td-left { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 6px 10px 12px; background: color-mix(in srgb, var(--surface-2) 70%, transparent); text-align: center; }
+.td-time { font-size: 1.7rem; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1; font-family: Inter, system-ui, sans-serif; }
+.td-score { font-size: .95rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.15; font-family: Inter, system-ui, sans-serif; }
+.td-end { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.td-body { display: grid; gap: 3px; padding: 10px 12px; min-width: 0; }
+.td-tour { font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: hsl(var(--lv, 158) 55% 62%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-teams { font-size: 1.05rem; font-weight: 800; line-height: 1.25; }
+.td-place { font-size: 13px; color: var(--muted); }
+.td-place small { font-size: 12px; }
+.td-follow { font-size: 13px; font-weight: 800; color: var(--danger); }
+.td-card.is-live { border-color: #e03131; }
+.td-card.is-done { opacity: .8; }
+/* "Le gare di oggi": righe compatte */
+.td-sec h2 { font-size: 1.1rem; margin-bottom: 8px; }
+.td-list { gap: 6px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.td-card { grid-template-columns: 64px minmax(0, 1fr); border-radius: 10px; box-shadow: inset 4px 0 0 hsl(var(--lv, 158) 55% 45%); }
+.td-left { padding: 6px 4px 6px 8px; gap: 2px; }
+.td-time { font-size: 1.15rem; }
+.td-score { font-size: .85rem; }
+.td-end { font-size: 9.5px; }
+.td-left .live-badge { font-size: 9.5px; padding: 1px 6px; }
+.td-body { gap: 1px; padding: 6px 10px; }
+.td-tour { font-size: 10px; }
+.td-teams { font-size: .92rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-place { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-place small { font-size: 11px; }
+.td-follow { font-size: 11.5px; }
+.td-card { grid-template-columns: 70px minmax(0, 1fr); }
+.td-card.is-live .td-time, .td-card.is-done .td-time { font-size: 1rem; white-space: nowrap; }
+.td-card { display: flex; align-items: stretch; }
+.td-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: stretch; text-decoration: none; color: inherit; }
+.td-map { flex: 0 0 46px; display: grid; place-items: center; color: var(--accent, #f2c94c); font-size: 1.35rem; text-decoration: none; border-left: 1px solid var(--border); }
+.td-map:hover, .td-map:focus-visible { background: rgba(255,255,255,.06); }
+.td-teams { white-space: normal; overflow: visible; }
+.livetop h2 .live-badge { font-family: Inter, system-ui, sans-serif; font-size: 11px; }

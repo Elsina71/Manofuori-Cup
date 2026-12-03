@@ -95,7 +95,7 @@
     if (window.Cloud && window.Cloud.watchLive) {
       window.Cloud.watchLive(r[0] === 'live' && vmById(decodeURIComponent(r[1] || '')) ? vmById(decodeURIComponent(r[1])).tid : r[0] === 'vt' && vtById(r[1]) ? r[1] : r[0] === 'mine' && scorer() ? liveTourIds() : r[0] === 'gare' || r[0] === 'me' || r[0] === 'formazione' || (r[0] === 'teams' && teamCap()) ? myTourIds()
         // prima pagina e pagina Tornei: risultati in diretta delle gare dei tornei in corso (e di quelli delle mie squadre)
-        : !r[0] || r[0] === 'tornei' || r[0] === 'tournaments' ? [...new Set((S().vtours || []).filter(x => x.status === 'live').map(x => x.id).concat(myTourIds()))] : null);
+        : !r[0] || r[0] === 'tornei' || r[0] === 'tournaments' ? [...new Set((S().vtours || []).filter(x => x.status === 'live').map(x => x.id).concat(myTourIds(), (S().vmatches || []).filter(m => m.date === todayStr()).map(m => m.tid)))] : null);
       // formazioni dei capitani: quelle che si possono dare adesso (per sapere se sono già state inviate)
       if (window.Cloud.watchMyLineups) window.Cloud.watchMyLineups(luWatchIds());
       if (window.Cloud.watchEditorial) window.Cloud.watchEditorial(!r[0] || r[0] === 'a');
@@ -340,7 +340,8 @@
       ${verifyNotice()}
       ${noticeBox('home', S().notice, S().noticeUntil)}
       ${luHomeAlert()}
-      ${liveTop()}
+      ${todaySection()}
+      ${liveTop(true)}
       <div class="theme-hero" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <h1 class="sr-only">${esc(t('navHome'))}</h1>
       ${editorialSection()}
@@ -2548,22 +2549,43 @@
       <strong class="tlive-score">${esc(vLiveText(lv))}</strong>
       <span class="btn small tlive-follow" role="link" tabindex="0" data-action="lv-open" data-id="${esc(m.id)}"><i class="ti ti-broadcast" aria-hidden="true"></i> ${esc(t('lvFollow'))}</span></div>`; }).join('')}</div>`;
   }
+  // ---------- "Le gare di oggi": in cima alla prima pagina, ora, torneo, squadre e palestra (con LIVE e risultato) ----------
+  function todayMatches() {
+    const d = todayStr();
+    return (S().vmatches || []).filter(m => m.date === d && m.home && m.away && vtById(m.tid) && vtById(m.tid).status !== 'draft')
+      .sort((a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || vtById(a.tid).name.localeCompare(vtById(b.tid).name));
+  }
+  // scheda compatta di una gara (Le gare di oggi, Gara in corso): ora o LIVE, torneo, squadre, simbolo della mappa
+  function tdCard(m) {
+    const tour = vtById(m.tid), lv = vLive(m), live = vIsLive(m), done = m.status === 'done', ended = !done && vRefEnded(lv);
+    const [gym, ...addr] = String(m.place || '').split(' – ');
+    const won = (lv && lv.setsWon) || {};
+    const left = live ? `<span class="live-badge live-blink"><i class="dot" aria-hidden="true"></i>${esc(t('liveBadge'))}</span>${lv.cur ? `<strong class="td-time">${lv.cur.a}-${lv.cur.b}</strong>` : ''}<span class="td-end">${esc(t('tdSets', { a: won.a || 0, b: won.b || 0 }))}</span>`
+      : done || ended ? `<span class="td-end">${esc(t('tdEnded'))}</span><strong class="td-score">${esc(done ? vResult(m) : vLiveText(lv))}</strong>`
+      : `<strong class="td-time">${esc(m.time || '—')}</strong>`;
+    const map = m.place ? `<a class="td-map" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(m.place)}" target="_blank" rel="noopener" title="${esc(m.place)}" aria-label="${esc(t('tdMap', { p: gym }))}"><i class="ti ti-map-pin" aria-hidden="true"></i></a>` : '';
+    return `<div class="td-card ${live ? 'is-live' : done || ended ? 'is-done' : ''}" style="--lv:${levelHue(tour.level)}"><a class="td-main" href="${live ? `#/live/${encodeURIComponent(m.id)}` : `#/vt/${tour.id}/calendar`}">
+      <span class="td-left">${left}</span>
+      <span class="td-body"><span class="td-tour">${esc(vtShortName(tour))} · ${esc(tour.level)}</span>
+        <span class="td-teams">${esc(vTeamName(tour, m.home))} – ${esc(vTeamName(tour, m.away))}</span>
+        ${live ? `<span class="td-follow"><i class="ti ti-broadcast" aria-hidden="true"></i> ${esc(t('lvFollow'))}</span>` : ''}</span></a>${map}</div>`;
+  }
+
+  function todaySection() {
+    const list = todayMatches();
+    if (!list.length) return '';
+    const day = new Date().toLocaleDateString(I18n.locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+    return `<section class="td-sec" aria-label="${esc(t('tdTitle'))}"><h2><i class="ti ti-calendar-event" aria-hidden="true"></i> ${esc(t('tdTitle'))} <small>${esc(day)}</small></h2>
+      <div class="td-list">${list.map(tdCard).join('')}</div></section>`;
+  }
+
   // ---------- "Gare in corso": in cima alla prima pagina e alla pagina Tornei, tutte le gare LIVE di tutti i tornei ----------
-  function liveTop() {
-    const rows = (S().vmatches || []).filter(m => vIsLive(m) && vtById(m.tid)).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  function liveTop(skipToday) {
+    const rows = (S().vmatches || []).filter(m => vIsLive(m) && vtById(m.tid) && !(skipToday && m.date === todayStr())).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
     if (!rows.length) return '';
-    return `<section class="livetop" aria-label="${esc(t(rows.length > 1 ? 'vtLiveNowN' : 'vtLiveNow'))}">
+    return `<section class="livetop td-sec" aria-label="${esc(t(rows.length > 1 ? 'vtLiveNowN' : 'vtLiveNow'))}">
       <h2><span class="live-badge live-blink"><i class="dot" aria-hidden="true"></i>${esc(t('liveBadge'))}</span> ${esc(t(rows.length > 1 ? 'vtLiveNowN' : 'vtLiveNow'))}</h2>
-      <div class="livetop-grid">${rows.map(m => {
-        const tour = vtById(m.tid), lv = vLive(m), cur = lv.cur, won = lv.setsWon || {};
-        const sets = (lv.sets || []).slice(0, cur && cur.set ? cur.set - 1 : undefined).map(x => (Array.isArray(x) ? `${x[0]}-${x[1]}` : `${x.a}-${x.b}`));
-        return `<a class="livetop-card" href="#/live/${encodeURIComponent(m.id)}">
-          <span class="livetop-tour">${esc(vtShortName(tour))} · ${esc(tour.level)}</span>
-          <span class="livetop-row"><span class="livetop-team ${lv.serving === 'a' ? 'srv' : ''}">${esc(vTeamName(tour, m.home))}</span><b class="livetop-sets">${won.a || 0}</b><b class="livetop-pts">${cur ? cur.a : '–'}</b></span>
-          <span class="livetop-row"><span class="livetop-team ${lv.serving === 'b' ? 'srv' : ''}">${esc(vTeamName(tour, m.away))}</span><b class="livetop-sets">${won.b || 0}</b><b class="livetop-pts">${cur ? cur.b : '–'}</b></span>
-          <span class="livetop-foot"><span>${cur ? esc(t('luSetN', { n: cur.set })) : ''}${sets.length ? ` · ${esc(sets.join(', '))}` : ''}</span><span class="btn small primary"><i class="ti ti-broadcast" aria-hidden="true"></i> ${esc(t('lvFollow'))}</span></span>
-        </a>`;
-      }).join('')}</div></section>`;
+      <div class="td-list">${rows.map(tdCard).join('')}</div></section>`;
   }
 
   // ====================================================================
