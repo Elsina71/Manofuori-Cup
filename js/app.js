@@ -3048,7 +3048,8 @@
       ${vCanScore(tour, m) && !editing ? `<div class="btn-row vm-actions">
         ${tourAdmin() && done && !m.approvedAt ? `<button class="btn small primary" data-action="vm-approve" data-id="${m.id}"><i class="ti ti-rosette-discount-check" aria-hidden="true"></i> ${esc(t('vmApprove'))}</button>` : ''}
         ${tourAdmin() && done && m.approvedAt ? `<button class="btn small" data-action="vm-reopen" data-id="${m.id}"><i class="ti ti-lock-open" aria-hidden="true"></i> ${esc(t('vmReopen'))}</button>` : ''}
-        ${refDone ? `<button class="btn small primary" data-action="vm-fromref" data-id="${m.id}"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t('vmFromRef'))}</button>` : ''}
+        ${refOpen && tourAdmin() ? `<button class="btn small primary" data-action="vm-close" data-id="${m.id}"><i class="ti ti-flag-check" aria-hidden="true"></i> ${esc(t('vmClose'))}</button>`
+          : refDone ? `<button class="btn small primary" data-action="vm-fromref" data-id="${m.id}"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t('vmFromRef'))}</button>` : ''}
         ${tourAdmin() && (lv || done) ? `<button class="btn small" data-action="vm-lineups" data-id="${m.id}"><i class="ti ti-photo" aria-hidden="true"></i> ${esc(t('luImgBtn'))}</button>` : ''}
         ${vCanEscore(tour, m) && !done ? `<button class="btn small" data-action="vm-escore" data-id="${m.id}"><i class="ti ti-device-tablet" aria-hidden="true"></i> E-scoresheet</button>` : ''}
         ${tourAdmin() && m.approvedAt ? '' : `<button class="btn small" data-action="vm-edit" data-id="${m.id}"><i class="ti ti-pencil" aria-hidden="true"></i> ${esc(t(tourAdmin() ? 'vmEdit' : 'vmResult'))}</button>`}</div>` : ''}
@@ -3311,6 +3312,20 @@
     'vm-edit': el => { ui.vmEdit = el.dataset.id || null; render(); },
     'vm-escore': el => vEscoreOpen(el.dataset.id),
     'vm-lineups': el => { vmLineupsDialog(el.dataset.id); },
+    // admin: chiude la gara finita nel referto ma non chiusa dal refertista: referto chiuso e risultato in calendario
+    'vm-close': el => {
+      const m = vmById(el.dataset.id), tour = m && vtById(m.tid), lv = m && vLive(m);
+      if (!m || !tourAdmin() || !vRefEnded(lv)) return;
+      const sets = (lv.sets || []).map(x => (Array.isArray(x) ? [Number(x[0]), Number(x[1])] : [Number(x.a), Number(x.b)]));
+      const err = VL.checkSets(sets, m.mode === 'bo5' ? 'bo5' : '3');
+      if (err) return warn('vmRefBad', { e: t(err) });
+      if (!confirmed('vmCloseConfirm', { r: vLiveText(lv), h: vTeamName(tour, m.home), a: vTeamName(tour, m.away) })) return;
+      el.disabled = true;
+      window.Cloud.closeReferto(m.id)
+        .then(() => window.Cloud.updateVMatch(m.id, { sets: sets.map(([h, a]) => ({ h, a })), status: 'done', by: (window.Cloud.user.email || '').toLowerCase() }))
+        .then(() => { ui.flash = { text: t('vmClosed') }; render(); })
+        .catch(e => { el.disabled = false; vErr(e); });
+    },
     'vm-fromref': el => {
       const m = vmById(el.dataset.id), tour = m && vtById(m.tid), lv = m && vLive(m);
       if (!m || !vCanScore(tour, m) || !vRefEnded(lv)) return;
@@ -5018,7 +5033,7 @@
   const LU_ACTIONS = new Set(['ph-del', 'lu-open', 'lu-close', 'lu-sel', 'lu-pick', 'lu-hand', 'lu-handok', 'lu-clear', 'lu-next', 'lu-back', 'lu-sign-clear', 'lu-confirm']);
   const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'verify-check', 'verify-resend']);
   // admin tornei: solo le azioni dei tornei (categorie, giocatori, iscrizioni, tabelloni, referti, refertisti)
-  const TOUR_ACTIONS = new Set(['ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
+  const TOUR_ACTIONS = new Set(['vm-close', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
   const TOUR_FORMS = new Set(['ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);

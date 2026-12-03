@@ -1243,6 +1243,15 @@ async function openReferto(tid, key, a, b, court, info) {
 }
 
 // Solo admin (generale o dei tornei): cancella referto, punteggio pubblico e PDF archiviati di una gara.
+// Solo admin (generale o tornei): chiude il referto lasciato aperto (gara finita): referto e punteggio pubblico "chiusi".
+async function closeReferto(id) {
+  if (!canTour()) throw Object.assign(new Error('permission-denied'), { code: 'permission-denied' });
+  const now = Date.now(), b = writeBatch(db);
+  b.set(doc(db, 'live', id), { status: 'finished', cur: null, updated: now }, { merge: true });
+  const r = await getDoc(doc(db, 'referti', id)).catch(() => null);
+  if (r && r.exists()) b.update(doc(db, 'referti', id), { status: 'finished', closedAt: now, updated: now, updatedBy: (user.email || '').toLowerCase() });
+  await b.commit();
+}
 async function resetReferto(id) {
   if (!canTour()) return;
   const pdfs = await getDocs(query(collection(db, 'refertiPdf'), where('ref', '==', id)));
@@ -1516,6 +1525,7 @@ function watchMyLineups(keys) {
 
 window.Cloud = {
   watchLive,
+  closeReferto,
   watchAlbums, loadPhotos, loadPhotoFull, ensureAlbum, addPhoto, deletePhoto, setAlbumLimit, deleteAlbum,
   watchEditorial,
   saveLineup,
