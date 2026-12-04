@@ -4519,7 +4519,7 @@
   const rpDayLbl = d => { if (!d) return t('vmNoDate'); const x = new Date(d + 'T12:00:00'); const s = `${x.toLocaleDateString(I18n.locale(), { weekday: 'long' })} ${fmtDate(d)}`; return s.charAt(0).toUpperCase() + s.slice(1); };
   const payLine = p => t('rpPaidOn', { d: fmtDate(p.paidAt), m: t('rpM_' + p.method) });
   // ---------- rimborso km automatico: tabella delle città (Impostazioni → Tabella rimborsi km) ----------
-  // Trasferte nella città metropolitana senza rimborso; per le altre: km di sola andata × 2 (andata e ritorno) × tariffa.
+  // Trasferte nella città metropolitana senza rimborso; per le altre: distanza in km × 2 (andata e ritorno) × tariffa.
   const KM_RATE = 0.20, KM_FREE = [['Cagliari', "Quartu Sant'Elena"], ["Quartu Sant'Elena", 'Settimo San Pietro'], ['Cagliari', 'Elmas']];
   const normC = v => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'").replace(/\s+/g, ' ');
   const pairKey = (a, b) => [normC(a), normC(b)].sort().join('|');

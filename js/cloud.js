@@ -1580,7 +1580,7 @@ function setRefKm(uid, date, amount) {
   if (!canRefs()) return refDenied();
   return setDoc(doc(db, 'refKm', uid), { uid, km: { [date]: amount > 0 ? amount : deleteField() } }, { merge: true });
 }
-// tabella dei rimborsi km: tariffa predefinita e combinazioni di città (km di sola andata, tariffa, tratta non coperta)
+// tabella dei rimborsi km: tariffa predefinita e combinazioni di città (distanza in km, tariffa, tratta non coperta)
 function saveKmTable(rate, rows, cities, towns) {
   if (!canRefs()) return refDenied();
   return setDoc(doc(db, 'data', 'kmTable'), { rate, rows, cities: cities || [], towns: towns || [], updated: Date.now() });
