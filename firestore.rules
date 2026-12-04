@@ -55,7 +55,11 @@ service cloud.firestore {
     match /data/{docId} {
       allow read: if true;
       allow write: if (isAdmin() && docId in ['settings', 'tour', 'editorial1', 'editorial2'])
-        || (isTourAdmin() && docId == 'tour');
+        || (isTourAdmin() && docId == 'tour')
+        // tabella dei rimborsi km degli arbitri (città, km, tariffa): admin e responsabile arbitri
+        || (isRefBoss() && docId == 'kmTable' && request.resource.data.keys().hasOnly(['rate', 'rows', 'updated'])
+          && request.resource.data.rows is list && request.resource.data.rows.size() <= 500
+          && (request.resource.data.rate is int || request.resource.data.rate is float) && request.resource.data.rate >= 0 && request.resource.data.rate < 10);
     }
 
     match /roles/{uid} {

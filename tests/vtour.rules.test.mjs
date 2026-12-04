@@ -237,6 +237,14 @@ await t('l\'arbitro non legge i pagamenti degli altri', assertFails(getDoc(doc(r
 await t('utente normale non legge i pagamenti', assertFails(getDoc(doc(user, 'refPayments', 'p1'))));
 await t('admin tornei legge tutti i pagamenti', assertSucceeds(getDocs(collection(org, 'refPayments'))));
 await t('responsabile arbitri annulla il pagamento', assertSucceeds(deleteDoc(doc(boss, 'refPayments', 'p1'))));
+const KMT = { rate: 0.2, rows: [{ a: 'Cagliari', b: 'Elmas', km: 0, rate: 0.2, free: true }, { a: 'Cagliari', b: 'Uta', km: 21, rate: 0.2, free: false }], updated: 1 };
+await t('responsabile arbitri salva la tabella km', assertSucceeds(setDoc(doc(boss, 'data', 'kmTable'), KMT)));
+await t('admin tornei salva la tabella km', assertSucceeds(setDoc(doc(org, 'data', 'kmTable'), KMT)));
+await t('tabella km con campi in più: no', assertFails(setDoc(doc(boss, 'data', 'kmTable'), Object.assign({}, KMT, { extra: 1 }))));
+await t('tabella km con tariffa assurda: no', assertFails(setDoc(doc(boss, 'data', 'kmTable'), Object.assign({}, KMT, { rate: 50 }))));
+await t('l\'arbitro non modifica la tabella km', assertFails(setDoc(doc(ref1, 'data', 'kmTable'), KMT)));
+await t('utente normale non modifica la tabella km', assertFails(setDoc(doc(user, 'data', 'kmTable'), KMT)));
+await t('l\'arbitro legge la tabella km', assertSucceeds(getDoc(doc(ref1, 'data', 'kmTable'))));
 console.log(`\n${ok} ok, ${ko} falliti`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

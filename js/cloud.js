@@ -1566,8 +1566,9 @@ function watchRefPay(on) {
   const key = !on || !user ? null : canRefs() ? 'all' : (scorer && scorer.kind === 'ref') ? 'me:' + user.uid : null;
   if (key === refPayKey) return;
   refPayUnsub.forEach(u => u()); refPayUnsub = []; refPayKey = key;
-  Store.applyRemote('refKm', null); Store.applyRemote('refPays', null);
+  Store.applyRemote('refKm', null); Store.applyRemote('refPays', null); Store.applyRemote('kmTable', null);
   if (!key) return;
+  refPayUnsub.push(onSnapshot(doc(db, 'data', 'kmTable'), snap => { Store.applyRemote('kmTable', snap.exists() ? snap.data() : {}); refresh(); }, err => { console.warn('tabella km', err); Store.applyRemote('kmTable', {}); refresh(); }));
   const kmSrc = key === 'all' ? collection(db, 'refKm') : doc(db, 'refKm', user.uid);
   const paySrc = key === 'all' ? collection(db, 'refPayments') : query(collection(db, 'refPayments'), where('uid', '==', user.uid));
   refPayUnsub.push(onSnapshot(kmSrc, snap => { Store.applyRemote('refKm', snap.docs ? Object.fromEntries(snap.docs.map(d => [d.id, d.data().km || {}])) : { [user.uid]: snap.exists() ? snap.data().km || {} : {} }); refresh(); }, err => { console.warn('rimborsi km', err); Store.applyRemote('refKm', {}); refresh(); }));
@@ -1578,6 +1579,11 @@ const refDenied = () => Promise.reject(Object.assign(new Error('permission-denie
 function setRefKm(uid, date, amount) {
   if (!canRefs()) return refDenied();
   return setDoc(doc(db, 'refKm', uid), { uid, km: { [date]: amount > 0 ? amount : deleteField() } }, { merge: true });
+}
+// tabella dei rimborsi km: tariffa predefinita e combinazioni di città (km di sola andata, tariffa, tratta non coperta)
+function saveKmTable(rate, rows) {
+  if (!canRefs()) return refDenied();
+  return setDoc(doc(db, 'data', 'kmTable'), { rate, rows, updated: Date.now() });
 }
 function addRefPayment(p) {
   if (!canRefs()) return refDenied();
@@ -1590,7 +1596,7 @@ function deleteRefPayment(id) {
 
 window.Cloud = {
   watchLive,
-  watchRefPay, setRefKm, addRefPayment, deleteRefPayment,
+  watchRefPay, setRefKm, addRefPayment, deleteRefPayment, saveKmTable,
   setRefPhone, setRefCity,
   closeReferto, loadRefertoDoc, saveRefertoPdf,
   watchAlbums, loadPhotos, loadPhotoFull, ensureAlbum, addPhoto, deletePhoto, setAlbumLimit, deleteAlbum,
