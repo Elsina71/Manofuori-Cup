@@ -2092,3 +2092,4 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 
 .rp-what .badge { justify-self: start; margin-top: 2px; white-space: normal; font-size: 11px; }
 .rp-km-in { white-space: nowrap; }
+.ref-counts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

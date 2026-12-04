@@ -114,6 +114,8 @@ await t('un account del campo non corregge i numeri', assertFails(updateDoc(doc(
 // non posso, revoca e avvisi all'arbitro
 await t('l\'arbitro comunica che non può', assertSucceeds(updateDoc(doc(ref1, 'vmatches', 'T3_g-A-d2-0'), { refDeclinedAt: 200, refConfirmedAt: null })));
 await t('un altro arbitro non lo fa per lui', assertFails(updateDoc(doc(ref2, 'vmatches', 'T3_g-A-d2-0'), { refDeclinedAt: 201 })));
+await t('l\'arbitro respinge e si segna nello storico delle respinte', assertSucceeds(updateDoc(doc(ref1, 'vmatches', 'T3_g-A-d2-0'), { refDeclinedAt: 125, refConfirmedAt: null, refDeclinedBy: ['ref1'] })));
+await t('l\'arbitro non segna un altro tra chi ha respinto', assertFails(updateDoc(doc(ref1, 'vmatches', 'T3_g-A-d2-0'), { refDeclinedBy: ['ref1', 'ref2'] })));
 await t('il responsabile arbitri revoca la convocazione', assertSucceeds(updateDoc(doc(boss, 'vmatches', 'T3_g-A-d2-0'), { referee: '', refereeName: '', refConfirmedAt: null, refDeclinedAt: null, updated: 5 })));
 await t('il responsabile arbitri avvisa l\'arbitro (convocazione cancellata)', assertSucceeds(setDoc(doc(boss, 'notices', 'n3'), { to: 'ref1', text: 'Attenzione, la tua convocazione è stata cancellata', at: 2, by: 'boss' })));
 await t('l\'arbitro legge il suo avviso', assertSucceeds(getDoc(doc(ref1, 'notices', 'n3'))));

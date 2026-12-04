@@ -1418,7 +1418,7 @@ async function assignReferee(matchId, uid, name) {
 async function declineReferee(matchId, text) {
   const now = Date.now();
   const batch = writeBatch(db);
-  batch.update(doc(db, 'vmatches', matchId), { refDeclinedAt: now, refConfirmedAt: null });
+  batch.update(doc(db, 'vmatches', matchId), { refDeclinedAt: now, refConfirmedAt: null, refDeclinedBy: arrayUnion(user.uid) });
   ['admins', 'refs'].forEach(to => batch.set(doc(collection(db, 'notices')), { to, text: String(text).slice(0, 400), at: now, by: user.uid }));
   await batch.commit();
 }

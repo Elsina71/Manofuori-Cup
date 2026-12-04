@@ -111,7 +111,7 @@
     else if (r[0] === 'mine') { nav = 'mine'; html = viewMineVolley(); }
     else if (r[0] === 'me') { nav = 'me'; html = viewProfile(); }
     else if (r[0] === 'teams') { nav = 'teams'; html = viewTeams(); }
-    else if (r[0] === 'arbitri' && refBoss() && r[1]) { nav = 'refs'; html = viewRefPay(decodeURIComponent(r[1])); }
+    else if (r[0] === 'arbitri' && refBoss() && r[1]) { nav = 'refs'; html = viewRefCard(decodeURIComponent(r[1])); }
     else if (r[0] === 'arbitri' && refBoss()) { nav = 'refs'; html = viewRefs(); }
     // link del codice del capitano: apre Squadre con il codice già scritto
     else if (r[0] === 'codice') { ui.claimCode = r[1] || ''; location.replace('#/teams'); if (!myUid() && ui.claimCode) codeEnter(ui.claimCode); return; }
@@ -4342,15 +4342,23 @@
         <span>${esc(p.last)} ${esc(p.first)} <small class="muted">${esc(p.g)}</small></span></label>`).join('')}</div>
       <div class="form-actions"><button type="button" class="btn" data-action="tm-nums-edit" data-id="">${esc(t('cancel'))}</button><button class="btn primary">${esc(t('save'))}</button></div></form>`;
   }
-  function viewRefCard() {
-    const sc = scorer(), all = refMatches().slice().sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '').localeCompare(b.time || ''));
-    const open = all.filter(m => m.status !== 'done'), toConfirm = open.filter(m => !m.refConfirmedAt && !m.refDeclinedAt);
+  // scheda dell'arbitro: la vede l'arbitro (sua) e la apre l'admin / responsabile arbitri dall'elenco (uid), con i rimborsi modificabili
+  function viewRefCard(uid) {
+    const boss = !!uid && refBoss(), r = boss ? refList().find(x => x.uid === uid) : null;
+    const sc = boss ? (r || { name: ((S().refPays || []).find(p => p.uid === uid) || {}).name || ((S().vmatches || []).find(m => m.referee === uid) || {}).refereeName || '' }) : scorer();
+    const me = boss ? uid : myUid(), byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || (a.time || '').localeCompare(b.time || '');
+    const mine = (S().vmatches || []).filter(m => m.referee === me);
+    // le quattro liste: da confermare, confermate, respinte (anche se poi la gara è passata a un altro arbitro), concluse
+    const done = mine.filter(m => m.status === 'done' && !m.refDeclinedAt).sort(byDate).reverse();
+    const open = mine.filter(m => m.status !== 'done' && !m.refDeclinedAt);
+    const toConfirm = open.filter(m => !m.refConfirmedAt).sort(byDate), confirmed = open.filter(m => m.refConfirmedAt).sort(byDate);
+    const declined = (S().vmatches || []).filter(m => (m.referee === me && m.refDeclinedAt) || (m.referee !== me && (m.refDeclinedBy || []).includes(me))).sort(byDate);
     const day = d => { if (!d) return t('vmNoDate'); const x = new Date(d + 'T12:00:00'); return `${x.toLocaleDateString(I18n.locale(), { weekday: 'long' })} ${fmtDate(d)}`; };
     const card = m => {
-      const tour = vtById(m.tid) || { name: '', level: '' }, done = m.status === 'done';
+      const tour = vtById(m.tid) || { name: '', level: '' }, done = m.status === 'done' && m.referee === me, gone = m.referee !== me;
       return `<div class="card ref-game ${m.refConfirmedAt ? 'ok' : ''}" id="rg-${m.id}">
         <div class="ref-game-head"><h3>${esc(vTeamName(tour, m.home))} – ${esc(vTeamName(tour, m.away))}</h3>
-          ${done ? `<span class="badge st-done">${esc(t('refPlayed'))} ${esc(vResult(m))}</span>` : m.refConfirmedAt ? `<span class="badge st-done"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t('refConfirmedOn', { d: new Date(m.refConfirmedAt).toLocaleDateString(I18n.locale()) }))}</span>` : m.refDeclinedAt ? `<span class="badge ref-no"><i class="ti ti-x" aria-hidden="true"></i> ${esc(t('refDeclinedMine'))}</span>` : `<span class="badge ref-todo">${esc(t('refToConfirm'))}</span>`}</div>
+          ${gone ? `<span class="badge ref-no"><i class="ti ti-x" aria-hidden="true"></i> ${esc(t('refDeclinedTag'))}</span>` : done ? `<span class="badge st-done">${esc(t('refPlayed'))} ${esc(vResult(m))}</span>` : m.refConfirmedAt ? `<span class="badge st-done"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t('refConfirmedOn', { d: new Date(m.refConfirmedAt).toLocaleDateString(I18n.locale()) }))}</span>` : m.refDeclinedAt ? `<span class="badge ref-no"><i class="ti ti-x" aria-hidden="true"></i> ${esc(t(boss ? 'refDeclined' : 'refDeclinedMine'))}</span>` : `<span class="badge ref-todo">${esc(t('refToConfirm'))}</span>`}</div>
         <dl class="ref-dl">
           <dt>${esc(t('refCat'))}</dt><dd>${esc(tour.level)} · ${esc(tour.name)}</dd>
           <dt>${esc(t('refPhase'))}</dt><dd>${esc(vPhaseText(tour, m))}</dd>
@@ -4358,19 +4366,25 @@
           <dt>${esc(t('refTime'))}</dt><dd>${esc(m.time || '—')}</dd>
           <dt>${esc(t('refPlace'))}</dt><dd>${esc(m.place || '—')}</dd>
         </dl>
-        ${done ? '' : `<div class="btn-row">${m.refConfirmedAt ? '' : `<button class="btn primary" data-action="ref-confirm" data-id="${m.id}"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t('refConfirm'))}</button>`}
+        ${done || boss || gone || m.status === 'done' ? '' : `<div class="btn-row">${m.refConfirmedAt ? '' : `<button class="btn primary" data-action="ref-confirm" data-id="${m.id}"><i class="ti ti-check" aria-hidden="true"></i> ${esc(t('refConfirm'))}</button>`}
           ${m.refDeclinedAt ? '' : `<button class="btn danger" data-action="ref-decline" data-id="${m.id}"><i class="ti ti-x" aria-hidden="true"></i> ${esc(t(m.refConfirmedAt ? 'refDeclineLater' : 'refDecline'))}</button>`}
           <button class="btn" data-action="vm-escore" data-id="${m.id}"><i class="ti ti-device-tablet" aria-hidden="true"></i> E-scoresheet</button></div>`}</div>`;
     };
-    return `${noticeAlerts()}<div class="page-head"><h1><i class="ti ti-user-shield" aria-hidden="true"></i> ${esc(t('refCardTitle'))}</h1></div>
-      <div class="card ref-me"><h2>${esc(sc.name || '')}</h2><p class="muted">${esc(sc.code ? t('refViaCode') : sc.email || '')}</p>
-        <p>${esc(t('refCardCounts', { n: open.length, k: toConfirm.length }))}</p></div>
-      ${toConfirm.length ? `<p class="note warn"><i class="ti ti-bell" aria-hidden="true"></i> ${esc(t(toConfirm.length === 1 ? 'refToConfirmNote1' : 'refToConfirmNote', { k: toConfirm.length }))}</p>` : ''}
-      <h2 class="section-title">${esc(t('refMyGames'))}</h2>
-      ${open.map(card).join('') || `<div class="card"><p class="muted">${esc(t('refNoAssigned'))}</p></div>`}
-      ${all.length > open.length ? `<details class="card sub-form"><summary>${esc(t('refPlayedList', { n: all.length - open.length }))}</summary>${all.filter(m => m.status === 'done').map(card).join('')}</details>` : ''}
-      <h2 class="section-title"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t('rpMine'))}</h2>
-      ${rpBody(myUid(), sc.name || '', false)}`;
+    return `${boss ? `<div class="page-head"><p><a href="#/arbitri" class="btn small"><i class="ti ti-arrow-left" aria-hidden="true"></i> ${esc(t('navRefs'))}</a></p>
+        <h1><i class="ti ti-user-shield" aria-hidden="true"></i> ${esc(t('refCardOf'))}</h1></div>`
+      : `${noticeAlerts()}<div class="page-head"><h1><i class="ti ti-user-shield" aria-hidden="true"></i> ${esc(t('refCardTitle'))}</h1></div>`}
+      <div class="card ref-me"><h2>${esc(sc.name || '')}</h2><p class="muted">${esc(sc.code ? (boss ? `${t('refCodeLbl')} ${sc.code}` : t('refViaCode')) : sc.email || '')}${boss && sc.phone ? ` · <i class="ti ti-phone" aria-hidden="true"></i> ${esc(fmtPhone(sc.phone))}` : ''}</p>
+        <div class="ref-counts">${[['refSecToConfirm', toConfirm.length, 'ref-todo'], ['refSecConfirmed', confirmed.length, 'st-done'], ['refSecDeclined', declined.length, 'ref-no'], ['refSecDone', done.length, '']].map(([k, n, c]) => `<span class="badge ${c}">${esc(t(k))}: ${n}</span>`).join(' ')}</div></div>
+      ${toConfirm.length && !boss ? `<p class="note warn"><i class="ti ti-bell" aria-hidden="true"></i> ${esc(t(toConfirm.length === 1 ? 'refToConfirmNote1' : 'refToConfirmNote', { k: toConfirm.length }))}</p>` : ''}
+      ${[['refSecToConfirm', toConfirm, 'refSecToConfirmNone', 'hourglass'], ['refSecConfirmed', confirmed, 'refSecConfirmedNone', 'circle-check']].map(([k, list, none, ic]) => `<h2 class="section-title"><i class="ti ti-${ic}" aria-hidden="true"></i> ${esc(t(k))} <small class="muted">(${list.length})</small></h2>
+      ${list.map(card).join('') || `<div class="card"><p class="muted">${esc(t(none))}</p></div>`}`).join('')}
+      <details class="card sub-form" data-keep="rc-declined" ${keepOpen('rc-declined', boss && declined.length > 0)}><summary><i class="ti ti-circle-x" aria-hidden="true"></i> ${esc(t('refSecDeclined'))} <small class="muted">(${declined.length})</small></summary>
+        ${declined.map(card).join('') || `<p class="muted">${esc(t('refSecDeclinedNone'))}</p>`}</details>
+      <details class="card sub-form" data-keep="rc-done" ${keepOpen('rc-done', false)}><summary><i class="ti ti-flag-check" aria-hidden="true"></i> ${esc(t('refSecDone'))} <small class="muted">(${done.length})</small></summary>
+        ${done.map(card).join('') || `<p class="muted">${esc(t('refSecDoneNone'))}</p>`}</details>
+      <h2 class="section-title"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t(boss ? 'rpTitle' : 'rpMine'))}</h2>
+      ${boss ? `<p class="muted">${esc(t('rpIntro'))}</p>` : ''}
+      ${rpBody(boss ? uid : myUid(), sc.name || '', boss)}`;
   }
 
   // designa, cambia o revoca (uid '') l'arbitro di una gara: chi perde la convocazione riceve l'avviso
@@ -4473,9 +4487,9 @@
           <div class="form-actions"><button class="btn primary"><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refAdd'))}</button></div>
         </form><p class="muted small">${esc(t('refNewHelp'))}</p></details>
       <div class="card"><h2>${esc(t('refListTitle'))} (${refs.length})</h2>
-        ${!ui.scorers ? `<p class="muted">${esc(t('loading'))}</p>` : refs.length ? `<ul class="reg-list rp-refs">${refs.map(r => `<li class="${(ui.rpPick || []).includes(r.uid) ? 'rp-picked' : ''}"><span><label class="check rp-pick"><input type="checkbox" data-change="rp-pick" data-uid="${esc(r.uid || '')}" ${(ui.rpPick || []).includes(r.uid) ? 'checked' : ''} aria-label="${esc(t('rpPickRef', { n: r.name }))}"></label><strong>${esc(r.name)}</strong> <span class="badge">${esc(t(count(r.uid) === 1 ? 'refGames1' : 'refGames', { n: count(r.uid) }))}</span><br>${r.code ? `<small class="muted">${esc(t('refCodeLbl'))}</small> <code class="code-pill">${esc(r.code)}</code>` : `<small class="muted">${esc(r.email)}</small>`}
+        ${!ui.scorers ? `<p class="muted">${esc(t('loading'))}</p>` : refs.length ? `<ul class="reg-list rp-refs">${refs.map(r => `<li class="${(ui.rpPick || []).includes(r.uid) ? 'rp-picked' : ''}"><span><label class="check rp-pick"><input type="checkbox" data-change="rp-pick" data-uid="${esc(r.uid || '')}" ${(ui.rpPick || []).includes(r.uid) ? 'checked' : ''} aria-label="${esc(t('rpPickRef', { n: r.name }))}"></label><a class="rp-name" href="#/arbitri/${encodeURIComponent(r.uid || '')}"><strong>${esc(r.name)}</strong></a> <span class="badge">${esc(t(count(r.uid) === 1 ? 'refGames1' : 'refGames', { n: count(r.uid) }))}</span><br>${r.code ? `<small class="muted">${esc(t('refCodeLbl'))}</small> <code class="code-pill">${esc(r.code)}</code>` : `<small class="muted">${esc(r.email)}</small>`}
           <br><small class="muted"><i class="ti ti-phone" aria-hidden="true"></i> ${r.phone ? esc(fmtPhone(r.phone)) : esc(t('refNoPhone'))}</small> <button class="btn small" data-action="ref-phone" data-email="${esc(r.email)}" data-v="${esc(r.phone || '')}">${esc(t(r.phone ? 'refPhoneEdit' : 'refPhoneAdd'))}</button></span>
-          <span class="btn-row"><a class="btn small primary" href="#/arbitri/${encodeURIComponent(r.uid || '')}"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t('rpTitle'))}${rpDueBadge(r.uid)}</a>${r.code ? `<button class="btn small" data-action="ref-code-copy" data-code="${esc(r.code)}" data-name="${esc(r.name)}"><i class="ti ti-link" aria-hidden="true"></i> ${esc(t('tmCodeCopy'))}</button>
+          <span class="btn-row"><a class="btn small primary" href="#/arbitri/${encodeURIComponent(r.uid || '')}"><i class="ti ti-id-badge-2" aria-hidden="true"></i> ${esc(t('refCardBtn'))}${rpDueBadge(r.uid)}</a>${r.code ? `<button class="btn small" data-action="ref-code-copy" data-code="${esc(r.code)}" data-name="${esc(r.name)}"><i class="ti ti-link" aria-hidden="true"></i> ${esc(t('tmCodeCopy'))}</button>
           <button class="btn small" data-action="ref-code-renew" data-email="${esc(r.email)}" data-uid="${esc(r.uid || '')}" data-name="${esc(r.name)}"><i class="ti ti-refresh" aria-hidden="true"></i> ${esc(t('tmCodeNew'))}</button>`
           : `<button class="btn small" data-action="ref-resetpw" data-email="${esc(r.email)}"><i class="ti ti-mail-forward" aria-hidden="true"></i> ${esc(t('userResetPw'))}</button>`}
           <button class="btn small danger" data-action="ref-remove" data-email="${esc(r.email)}" data-uid="${esc(r.uid || '')}"><i class="ti ti-user-off" aria-hidden="true"></i> ${esc(t('refRemove'))}</button></span></li>`).join('')}</ul>`
@@ -4570,13 +4584,6 @@
       ${pays.length ? `<details class="card sub-form" data-keep="rp-pays" ${keepOpen('rp-pays', false)}><summary><i class="ti ti-receipt" aria-hidden="true"></i> ${esc(t('rpPayments'))} <small class="muted">(${pays.length})</small></summary>
         <ul class="reg-list">${pays.map(p => `<li><span><strong>${esc(eur(p.total))}</strong> · ${esc(payLine(p))}<br><small class="muted">${esc(t('rpPayWhat', { n: gN((p.items || []).length), k: eur(p.kmTot || 0) }))}${p.note ? ' · ' + esc(p.note) : ''}</small></span>
           ${edit ? `<button class="btn small danger" data-action="rp-del" data-id="${esc(p.id)}"><i class="ti ti-trash" aria-hidden="true"></i> ${esc(t('rpUndo'))}</button>` : ''}</li>`).join('')}</ul></details>` : ''}`;
-  }
-  function viewRefPay(uid) {
-    const r = refList().find(x => x.uid === uid), pays = (S().refPays || []).filter(p => p.uid === uid);
-    const name = r ? r.name : pays.length ? pays[0].name : ((S().vmatches || []).find(m => m.referee === uid) || {}).refereeName || '';
-    return `<div class="page-head"><p><a href="#/arbitri" class="btn small"><i class="ti ti-arrow-left" aria-hidden="true"></i> ${esc(t('navRefs'))}</a></p>
-        <h1><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t('rpTitle'))} · ${esc(name || '—')}</h1><p class="muted">${esc(t('rpIntro'))}</p></div>
-      ${rpBody(uid, name, true)}`;
   }
   // resoconto in PDF degli arbitri evidenziati, per stato (tutti, pagati, da pagare) e periodo
   async function rpReportPdf(uids, F) {

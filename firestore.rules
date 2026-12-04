@@ -310,7 +310,11 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['referee', 'refereeName', 'refConfirmedAt', 'refDeclinedAt', 'updated']);
       // l'arbitro conferma (refConfirmedAt) o comunica che non può (refDeclinedAt)
       allow update: if refFor(id)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['refConfirmedAt', 'refDeclinedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['refConfirmedAt', 'refDeclinedAt', 'refDeclinedBy'])
+        // storico delle gare respinte: l'arbitro aggiunge solo sé stesso
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['refDeclinedBy'])
+          || request.resource.data.refDeclinedBy.toSet() == resource.data.get('refDeclinedBy', []).toSet().union([request.auth.uid].toSet()))
+        && request.resource.data.get('refDeclinedBy', []).size() <= 30
         && (request.resource.data.get('refConfirmedAt', null) == null || request.resource.data.refConfirmedAt is int)
         && (request.resource.data.get('refDeclinedAt', null) == null || request.resource.data.refDeclinedAt is int);
       // risultato dall'account del campo o dall'arbitro: solo finché la gara non è omologata (approvedAt), poi solo gli admin
