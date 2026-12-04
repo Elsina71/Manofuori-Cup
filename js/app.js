@@ -101,7 +101,7 @@
       if (window.Cloud.watchEditorial) window.Cloud.watchEditorial(!r[0] || r[0] === 'a');
       if (window.Cloud.watchAlbums) window.Cloud.watchAlbums(r[0] === 'foto' || r[0] === 'vt');
       if (window.Cloud.watchRefPay) window.Cloud.watchRefPay(((r[0] === 'arbitri' || r[0] === 'tabella-km') && refBoss()) || (r[0] === 'mine' && isRef()));
-      if (r[0] !== 'tabella-km') ui.kmDraft = null;
+      if (r[0] !== 'tabella-km') { ui.kmDraft = null; ui.kmMsgs = null; ui.kmAllMsg = ''; }
       if (r[0] !== 'foto') ui.lb = null;
       window.Cloud.watchReferti(r[0] === 'vt' && vtById(r[1]) && r[2] === 'referti' ? r[1] : null);
     }
@@ -4638,9 +4638,9 @@
   function viewKmTable() {
     const D = kmDraft();
     if (!D || !ui.scorers) return `<div class="empty">${esc(t('loading'))}</div>`;
-    // ViaMichelin non accetta più un percorso già compilato nel link: si apre il suo pianificatore e si scrivono le due città
+    // "Calcola": distanza stradale da centro a centro città (OpenStreetMap); Maps per controllare il percorso
     const links = r => { const a = encodeURIComponent(r.a + ', Sardegna'), b = encodeURIComponent(r.b + ', Sardegna');
-      return `<a class="btn small" href="https://www.viamichelin.it/" target="_blank" rel="noopener" title="${esc(t('kmVmTip', { a: r.a, b: r.b }))}">ViaMichelin</a>
+      return `<button type="button" class="btn small" data-action="km-calc"><i class="ti ti-route" aria-hidden="true"></i> ${esc(t('kmCalc'))}</button>
         <a class="btn small" href="https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=driving" target="_blank" rel="noopener">Maps</a>`; };
     const row = (r, i) => `<tr data-i="${i}" class="${r.todo && !(r.km > 0) && !r.free ? 'km-todo' : ''} ${r.free ? 'km-free' : ''}">
         <td data-l="${esc(t('kmColA'))}"><input name="a" value="${esc(r.a)}" maxlength="60" aria-label="${esc(t('kmColA'))}"></td>
@@ -4649,11 +4649,12 @@
         <td data-l="${esc(t('kmColRate'))}"><input name="rate" type="text" inputmode="decimal" value="${esc(euroIt(r.rate))}" aria-label="${esc(t('kmColRate'))}"></td>
         <td class="km-chk"><label class="check"><input type="checkbox" name="free" ${r.free ? 'checked' : ''}> <span>${esc(t('kmFree'))}</span></label></td>
         <td class="km-tot" data-l="${esc(t('kmColTot'))}" data-tot>${r.free ? esc(t('kmNone')) : r.km > 0 ? esc(eur(kmRowAmount(r, D.rate))) : `<span class="badge ref-todo">${esc(t('kmTodo'))}</span>`}</td>
-        <td class="km-links">${links(r)}<button type="button" class="btn small danger" data-action="km-del" data-i="${i}" aria-label="${esc(t('kmDel'))}"><i class="ti ti-trash" aria-hidden="true"></i></button></td></tr>`;
+        <td class="km-links">${links(r)}<button type="button" class="btn small danger" data-action="km-del" data-i="${i}" aria-label="${esc(t('kmDel'))}"><i class="ti ti-trash" aria-hidden="true"></i></button><small class="km-msg" aria-live="polite">${esc((ui.kmMsgs || {})[i] || '')}</small></td></tr>`;
     const todo = D.rows.filter(r => !r.free && !(r.km > 0)).length;
     return `<div class="page-head"><p><a href="#/settings" class="btn small"><i class="ti ti-arrow-left" aria-hidden="true"></i> ${esc(t('navSettings'))}</a></p>
-        <h1><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('kmTitle'))}</h1><p class="muted">${esc(t('kmIntro'))}</p><p class="muted small">${esc(t('kmVmNote'))}</p></div>
+        <h1><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('kmTitle'))}</h1><p class="muted">${esc(t('kmIntro'))}</p><p class="muted small">${esc(t('kmCalcNote'))}</p></div>
       ${todo ? `<p class="note warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> ${esc(t('kmTodoNote', { n: todo }))}</p>` : ''}
+      <p class="btn-row"><button type="button" class="btn primary" data-action="km-calc-all" ${ui.kmCalcBusy ? 'disabled' : ''}><i class="ti ti-route" aria-hidden="true"></i> ${esc(t('kmCalcAll'))}</button> <span class="muted small km-msg-all" aria-live="polite">${esc(ui.kmAllMsg || '')}</span></p>
       <form class="card km-form" data-form="km-table" autocomplete="off">
         <label class="km-rate">${esc(t('kmRateDef'))} <span><input name="rateDef" type="text" inputmode="decimal" value="${esc(euroIt(D.rate))}"> €/km</span></label>
         <div class="table-wrap"><table class="km-table"><thead><tr><th>${esc(t('kmColA'))}</th><th>${esc(t('kmColB'))}</th><th>${esc(t('kmColKm'))}</th><th>${esc(t('kmColRate'))}</th><th>${esc(t('kmColFree'))}</th><th>${esc(t('kmColTot'))}</th><th></th></tr></thead>
@@ -4667,6 +4668,53 @@
         <div class="form-actions"><button type="button" class="btn" data-action="km-reset">${esc(t('kmReset'))}</button><button class="btn primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> ${esc(t('kmSave'))}</button></div>
       </form>`;
   }
+  // distanze stradali da centro a centro città: Nominatim (OpenStreetMap) trova il centro del comune, OSRM calcola il percorso in auto
+  const kmGeoMem = {}; let kmGeoLast = 0;
+  async function kmGeo(city) {
+    const k = normC(city);
+    if (kmGeoMem[k] === 'none') throw Object.assign(new Error('notfound'), { city });
+    if (kmGeoMem[k]) return kmGeoMem[k];
+    try { const c = JSON.parse(localStorage.getItem('pcm-geo:' + k) || 'null'); if (c && isFinite(c.lat)) return (kmGeoMem[k] = c); } catch (e) { /* niente cache */ }
+    const wait = kmGeoLast + 1100 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));   // Nominatim: al massimo 1 richiesta al secondo
+    kmGeoLast = Date.now();
+    const res = await fetch('https://nominatim.openstreetmap.org/search?' + new URLSearchParams({ q: city + ', Sardegna, Italia', format: 'jsonv2', limit: '1', countrycodes: 'it', 'accept-language': 'it' }));
+    if (!res.ok) throw new Error('net');
+    const j = await res.json();
+    if (!j || !j[0]) { kmGeoMem[k] = 'none'; throw Object.assign(new Error('notfound'), { city }); }
+    const c = { lat: +j[0].lat, lon: +j[0].lon };
+    try { localStorage.setItem('pcm-geo:' + k, JSON.stringify(c)); } catch (e) { /* niente cache */ }
+    return (kmGeoMem[k] = c);
+  }
+  async function kmRoad(a, b) {
+    const p = await kmGeo(a), q = await kmGeo(b);
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${p.lon},${p.lat};${q.lon},${q.lat}?overview=false`);
+    if (!res.ok) throw new Error('net');
+    const j = await res.json();
+    if (j.code !== 'Ok' || !j.routes || !j.routes[0]) throw new Error('route');
+    return Math.round(j.routes[0].distance / 100) / 10;   // km, un decimale
+  }
+  // calcola una riga della tabella: il risultato va nella bozza (ui.kmDraft), così resta anche se la pagina si ridisegna
+  const kmPaint = i => {
+    const tr = document.querySelector(`.km-table tr[data-i="${i}"]`), r = ui.kmDraft && ui.kmDraft.rows[i]; if (!tr || !r) return;
+    const m = tr.querySelector('.km-msg'); if (m) m.textContent = (ui.kmMsgs || {})[i] || '';
+    const k = tr.querySelector('[name=km]'); if (r.km > 0 && kmNum(k.value) !== r.km) { k.value = String(r.km).replace('.', ','); k.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (!r.todo) tr.classList.remove('km-todo');
+  };
+  const kmAllMsg = txt => { ui.kmAllMsg = txt; const o = document.querySelector('.km-msg-all'); if (o) o.textContent = txt; };
+  async function kmCalcRow(i) {
+    const D = ui.kmDraft, r = D && D.rows[i]; if (!r) return false;
+    const say = txt => { (ui.kmMsgs = ui.kmMsgs || {})[i] = txt; kmPaint(i); };
+    if (!r.a || !r.b) { say(t('kmNeedCities')); return false; }
+    say(t('kmCalcing'));
+    try {
+      const km = await kmRoad(r.a, r.b);
+      r.km = km; r.todo = false; say(t('kmCalcDone', { k: String(km).replace('.', ',') }));
+      return true;
+    } catch (e) {
+      say(e.message === 'notfound' ? t('kmCalcNotFound', { c: e.city }) : t('kmCalcErr'));
+      return false;
+    }
+  }
   const kmNum = v => { const n = Number(String(v || '').replace(/\s|€/g, '').replace(',', '.')); return isFinite(n) && n >= 0 ? n : NaN; };
   // legge la tabella dal modulo (prima di aggiungere, togliere o salvare)
   function kmRead(f) {
@@ -4679,6 +4727,7 @@
   // rimborso della riga ricalcolato mentre si scrive
   document.addEventListener('input', e => {
     const tr = e.target.closest && e.target.closest('.km-table tr[data-i]'); if (!tr) return;
+    if (e.isTrusted) kmRead(tr.closest('form'));   // la bozza segue quello che si scrive (resta se la pagina si ridisegna)
     const f = tr.closest('form'), q = n => tr.querySelector(`[name=${n}]`), km = kmNum(q('km').value), rate = kmNum(q('rate').value), def = kmNum(f.rateDef.value);
     const r = { km: isNaN(km) ? 0 : km, rate: isNaN(rate) ? def : rate, free: q('free').checked };
     tr.classList.toggle('km-free', r.free);
@@ -5200,11 +5249,22 @@
       if (!v) return warn(city ? 'kmNeedCity' : 'kmNeedTown');
       const list = city ? D.cities : D.towns, n = D.rows.length;
       if (!list.some(x => normC(x) === normC(v))) list.push(v);
-      kmCombos(D); inp.value = '';
+      kmCombos(D); inp.value = ''; ui.kmMsgs = null;
       ui.flash = { text: t('kmAdded', { v, n: D.rows.length - n }) }; render();
     },
-    'km-del': el => { const D = kmRead(el.closest('form')); D.rows.splice(+el.dataset.i, 1); render(); },
-    'km-reset': () => { ui.kmDraft = null; render(); },
+    'km-calc': el => { const tr = el.closest('tr'); kmRead(tr.closest('form')); kmCalcRow(+tr.dataset.i); },
+    'km-calc-all': async el => {
+      if (ui.kmCalcBusy) return;
+      const D = kmRead(document.querySelector('form[data-form=km-table]')); if (!D) return;
+      const todo = D.rows.map((r, i) => i).filter(i => !D.rows[i].free && !(D.rows[i].km > 0));
+      if (!todo.length) return kmAllMsg(t('kmCalcNone'));
+      ui.kmCalcBusy = true; el.disabled = true; let okN = 0;
+      for (let n = 0; n < todo.length; n++) { kmAllMsg(t('kmCalcProg', { i: n + 1, n: todo.length })); if (await kmCalcRow(todo[n])) okN++; }
+      ui.kmCalcBusy = false; const b = document.querySelector('[data-action=km-calc-all]'); if (b) b.disabled = false;
+      kmAllMsg(t('kmCalcAllDone', { k: okN, n: todo.length }));
+    },
+    'km-del': el => { const D = kmRead(el.closest('form')); D.rows.splice(+el.dataset.i, 1); ui.kmMsgs = null; render(); },
+    'km-reset': () => { ui.kmDraft = null; ui.kmMsgs = null; ui.kmAllMsg = ''; render(); },
     'rp-month': el => { ui.rpMonth = ymShift(ui.rpMonth || ymNow(), +el.dataset.d); render(); },
     'rp-none': () => { if (ui.rpSel) { ui.rpSel.m.clear(); ui.rpSel.k.clear(); } render(); },
     'rp-all': el => {
@@ -5369,7 +5429,7 @@
       }
       const btn = f.querySelector('button.primary'); if (btn) btn.disabled = true;
       const keep = l => [...new Set(l.map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
-      window.Cloud.saveKmTable(D.rate, rows, keep(D.cities), keep(D.towns)).then(() => { ui.kmDraft = null; ui.flash = { text: t('kmSaved', { n: rows.length }) }; render(); })
+      window.Cloud.saveKmTable(D.rate, rows, keep(D.cities), keep(D.towns)).then(() => { ui.kmDraft = null; ui.kmMsgs = null; ui.kmAllMsg = ''; ui.flash = { text: t('kmSaved', { n: rows.length }) }; render(); })
         .catch(e => { if (btn) btn.disabled = false; vErr(e); });
     },
     'rp-pay': f => {
@@ -5454,7 +5514,7 @@
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
   const CASH_FORMS = new Set(['ca-save']);
-  const REFS_ACTIONS = new Set(['km-add', 'km-del', 'km-reset', 'ref-city', 'rp-month', 'rp-none', 'rp-all', 'rp-del', 'rp-pick-all', 'rp-report', 'ref-phone', 'ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
+  const REFS_ACTIONS = new Set(['km-add', 'km-calc', 'km-calc-all', 'km-del', 'km-reset', 'ref-city', 'rp-month', 'rp-none', 'rp-all', 'rp-del', 'rp-pick-all', 'rp-report', 'ref-phone', 'ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
   const REF_ACTIONS = new Set(['rp-month', 'ref-confirm', 'ref-decline', 'tm-nums-edit', 'notice-dismiss']);   // arbitro
   const SCORER_ACTIONS = new Set(['vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'pdf-view', 'pdf-zip']);
   const PUBLIC_FORMS = new Set(['tm-codelogin', 'login', 'register', 'complete-profile']);

@@ -2121,3 +2121,6 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
   .km-table td.km-chk, .km-table td.km-links { grid-column: 1 / -1; }
   .km-table td:nth-child(3) input, .km-table td:nth-child(4) input { max-width: none; }
 }
+
+.km-table .km-msg { display: block; font-size: 12px; color: var(--muted); min-height: 0; white-space: normal; }
+.km-table .km-msg:empty { display: none; }
