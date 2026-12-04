@@ -1353,7 +1353,7 @@ async function addScorer(email, password, court, tid) {
 // ---------- arbitri (admin tornei) ----------
 // L'arbitro è un account come quelli dei campi (scorers/{email}, kind 'ref') ma compila il referto solo delle gare
 // a cui è assegnato (vmatches.referee = suo uid). Account creato con l'app separata, così l'admin resta collegato.
-async function addReferee(name, email, password, phone) {
+async function addReferee(name, email, password, phone, city) {
   if (!canRefs()) throw Object.assign(new Error('permission-denied'), { code: 'permission-denied' });
   // senza email: accesso con il codice (account interno creato qui, l'arbitro non si registra)
   let code = '';
@@ -1372,10 +1372,15 @@ async function addReferee(name, email, password, phone) {
     if (m && m.exists()) { await signOut(second); throw Object.assign(new Error('ref-member'), { code: 'ref-member' }); }
   }
   await signOut(second);
-  await setDoc(doc(db, 'scorers', email), Object.assign({ kind: 'ref', name: name.trim(), uid, court: '', tid: '', created: Date.now() }, code ? { code } : {}, phone ? { phone } : {}));
+  await setDoc(doc(db, 'scorers', email), Object.assign({ kind: 'ref', name: name.trim(), uid, court: '', tid: '', created: Date.now() }, code ? { code } : {}, phone ? { phone } : {}, city ? { city: String(city).trim().slice(0, 60) } : {}));
   return { uid, code, email };
 }
 // Telefono dell'arbitro (per la convocazione via WhatsApp): lo vedono solo admin e responsabili arbitri
+// città dell'arbitro (per il rimborso km)
+function setRefCity(email, city) {
+  if (!canRefs()) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
+  return updateDoc(doc(db, 'scorers', email), { city: String(city || '').trim().slice(0, 60) });
+}
 function setRefPhone(email, phone) {
   if (!canRefs()) return Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
   return updateDoc(doc(db, 'scorers', email), { phone: phone || '' });
@@ -1384,7 +1389,7 @@ function setRefPhone(email, phone) {
 async function renewRefereeCode(oldEmail, oldUid, name) {
   if (!canRefs()) return null;
   const old = await getDoc(doc(db, 'scorers', oldEmail)).catch(() => null);
-  const r = await addReferee(name, '', '', old && old.exists() ? old.data().phone || '' : '');
+  const r = await addReferee(name, '', '', old && old.exists() ? old.data().phone || '' : '', old && old.exists() ? old.data().city || '' : '');
   const batch = writeBatch(db);
   if (oldUid) (await getDocs(query(collection(db, 'vmatches'), where('referee', '==', oldUid)))).docs.forEach(d => batch.update(d.ref, { referee: r.uid, updated: Date.now() }));
   // rimborsi: km e pagamenti passano al nuovo accesso
@@ -1586,7 +1591,7 @@ function deleteRefPayment(id) {
 window.Cloud = {
   watchLive,
   watchRefPay, setRefKm, addRefPayment, deleteRefPayment,
-  setRefPhone,
+  setRefPhone, setRefCity,
   closeReferto, loadRefertoDoc, saveRefertoPdf,
   watchAlbums, loadPhotos, loadPhotoFull, ensureAlbum, addPhoto, deletePhoto, setAlbumLimit, deleteAlbum,
   watchEditorial,

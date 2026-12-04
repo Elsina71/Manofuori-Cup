@@ -4374,6 +4374,7 @@
         <h1><i class="ti ti-user-shield" aria-hidden="true"></i> ${esc(t('refCardOf'))}</h1></div>`
       : `${noticeAlerts()}<div class="page-head"><h1><i class="ti ti-user-shield" aria-hidden="true"></i> ${esc(t('refCardTitle'))}</h1></div>`}
       <div class="card ref-me"><h2>${esc(sc.name || '')}</h2><p class="muted">${esc(sc.code ? (boss ? `${t('refCodeLbl')} ${sc.code}` : t('refViaCode')) : sc.email || '')}${boss && sc.phone ? ` · <i class="ti ti-phone" aria-hidden="true"></i> ${esc(fmtPhone(sc.phone))}` : ''}</p>
+        <p class="ref-city"><i class="ti ti-home" aria-hidden="true"></i> ${esc(t('refCity'))}: <strong>${sc.city ? esc(sc.city) : esc(t('refNoCity'))}</strong>${boss && sc.email ? ` <button class="btn small" data-action="ref-city" data-email="${esc(sc.email)}" data-v="${esc(sc.city || '')}">${esc(t(sc.city ? 'refCityEdit' : 'refCityAdd'))}</button>` : ''}</p>
         <div class="ref-counts">${[['refSecToConfirm', toConfirm.length, 'ref-todo'], ['refSecConfirmed', confirmed.length, 'st-done'], ['refSecDeclined', declined.length, 'ref-no'], ['refSecDone', done.length, '']].map(([k, n, c]) => `<span class="badge ${c}">${esc(t(k))}: ${n}</span>`).join(' ')}</div></div>
       ${toConfirm.length && !boss ? `<p class="note warn"><i class="ti ti-bell" aria-hidden="true"></i> ${esc(t(toConfirm.length === 1 ? 'refToConfirmNote1' : 'refToConfirmNote', { k: toConfirm.length }))}</p>` : ''}
       ${[['refSecToConfirm', toConfirm, 'refSecToConfirmNone', 'hourglass'], ['refSecConfirmed', confirmed, 'refSecConfirmedNone', 'circle-check']].map(([k, list, none, ic]) => `<h2 class="section-title"><i class="ti ti-${ic}" aria-hidden="true"></i> ${esc(t(k))} <small class="muted">(${list.length})</small></h2>
@@ -4384,7 +4385,7 @@
         ${done.map(card).join('') || `<p class="muted">${esc(t('refSecDoneNone'))}</p>`}</details>
       <h2 class="section-title"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t(boss ? 'rpTitle' : 'rpMine'))}</h2>
       ${boss ? `<p class="muted">${esc(t('rpIntro'))}</p>` : ''}
-      ${rpBody(boss ? uid : myUid(), sc.name || '', boss)}`;
+      ${rpBody(boss ? uid : myUid(), sc.name || '', boss, sc.city || '')}`;
   }
 
   // designa, cambia o revoca (uid '') l'arbitro di una gara: chi perde la convocazione riceve l'avviso
@@ -4482,13 +4483,15 @@
         <form class="grid-form" data-form="ref-add" autocomplete="off">
           <label>${esc(t('refName'))}<input name="name" required maxlength="80"></label>
           <label>${esc(t('refPhone'))} <small class="muted">${esc(t('refOptionalM'))}</small><input name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="347 123 4567"></label>
+          <label>${esc(t('refCity'))} <small class="muted">${esc(t('refOptionalF'))}</small><input name="city" maxlength="60" autocomplete="off" placeholder="Cagliari"></label>
           <label>Email <small class="muted">${esc(t('refOptional'))}</small><input name="email" type="email" autocapitalize="off" spellcheck="false"></label>
           <label>${esc(t('scorerPassword'))} <small class="muted">${esc(t('refOptional'))}</small><input name="password" type="text" minlength="6" autocapitalize="off" spellcheck="false"></label>
           <div class="form-actions"><button class="btn primary"><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refAdd'))}</button></div>
         </form><p class="muted small">${esc(t('refNewHelp'))}</p></details>
       <div class="card"><h2>${esc(t('refListTitle'))} (${refs.length})</h2>
         ${!ui.scorers ? `<p class="muted">${esc(t('loading'))}</p>` : refs.length ? `<ul class="reg-list rp-refs">${refs.map(r => `<li class="${(ui.rpPick || []).includes(r.uid) ? 'rp-picked' : ''}"><span><label class="check rp-pick"><input type="checkbox" data-change="rp-pick" data-uid="${esc(r.uid || '')}" ${(ui.rpPick || []).includes(r.uid) ? 'checked' : ''} aria-label="${esc(t('rpPickRef', { n: r.name }))}"></label><a class="rp-name" href="#/arbitri/${encodeURIComponent(r.uid || '')}"><strong>${esc(r.name)}</strong></a> <span class="badge">${esc(t(count(r.uid) === 1 ? 'refGames1' : 'refGames', { n: count(r.uid) }))}</span><br>${r.code ? `<small class="muted">${esc(t('refCodeLbl'))}</small> <code class="code-pill">${esc(r.code)}</code>` : `<small class="muted">${esc(r.email)}</small>`}
-          <br><small class="muted"><i class="ti ti-phone" aria-hidden="true"></i> ${r.phone ? esc(fmtPhone(r.phone)) : esc(t('refNoPhone'))}</small> <button class="btn small" data-action="ref-phone" data-email="${esc(r.email)}" data-v="${esc(r.phone || '')}">${esc(t(r.phone ? 'refPhoneEdit' : 'refPhoneAdd'))}</button></span>
+          <br><small class="muted"><i class="ti ti-phone" aria-hidden="true"></i> ${r.phone ? esc(fmtPhone(r.phone)) : esc(t('refNoPhone'))}</small> <button class="btn small" data-action="ref-phone" data-email="${esc(r.email)}" data-v="${esc(r.phone || '')}">${esc(t(r.phone ? 'refPhoneEdit' : 'refPhoneAdd'))}</button>
+          <br><small class="muted"><i class="ti ti-home" aria-hidden="true"></i> ${r.city ? esc(r.city) : esc(t('refNoCity'))}</small> <button class="btn small" data-action="ref-city" data-email="${esc(r.email)}" data-v="${esc(r.city || '')}">${esc(t(r.city ? 'refCityEdit' : 'refCityAdd'))}</button></span>
           <span class="btn-row"><a class="btn small primary" href="#/arbitri/${encodeURIComponent(r.uid || '')}"><i class="ti ti-id-badge-2" aria-hidden="true"></i> ${esc(t('refCardBtn'))}${rpDueBadge(r.uid)}</a>${r.code ? `<button class="btn small" data-action="ref-code-copy" data-code="${esc(r.code)}" data-name="${esc(r.name)}"><i class="ti ti-link" aria-hidden="true"></i> ${esc(t('tmCodeCopy'))}</button>
           <button class="btn small" data-action="ref-code-renew" data-email="${esc(r.email)}" data-uid="${esc(r.uid || '')}" data-name="${esc(r.name)}"><i class="ti ti-refresh" aria-hidden="true"></i> ${esc(t('tmCodeNew'))}</button>`
           : `<button class="btn small" data-action="ref-resetpw" data-email="${esc(r.email)}"><i class="ti ti-mail-forward" aria-hidden="true"></i> ${esc(t('userResetPw'))}</button>`}
@@ -4537,7 +4540,7 @@
   const rpDueBadge = uid => { if (!uid || !S().refPays || !S().refKm) return ''; const D = rpData(uid), d = rpSum(D.items.filter(x => !x.pay), Object.values(D.km).filter(x => !x.pay)).total; return d > 0 ? ` <span class="rp-due-pill">${esc(t('rpDueShort', { a: eur(d) }))}</span>` : ''; };
   const rpSel = uid => { if (!ui.rpSel || ui.rpSel.uid !== uid) ui.rpSel = { uid, m: new Set(), k: new Set() }; return ui.rpSel; };
   // resoconto del mese di un arbitro (edit = admin o responsabile arbitri; altrimenti solo lettura)
-  function rpBody(uid, name, edit) {
+  function rpBody(uid, name, edit, city) {
     if (!S().refPays || !S().refKm) return `<div class="card"><p class="muted">${esc(t('loading'))}</p></div>`;
     const ym = ui.rpMonth || ymNow(), D = rpData(uid), sel = rpSel(uid);
     const inMonth = d => (d || '').slice(0, 7) === ym || (!d && ym === ymNow());
@@ -4554,7 +4557,7 @@
           <span class="rp-what"><strong>${esc(x.label)}</strong><small class="muted">${esc([x.tour, x.time, x.place].filter(Boolean).join(' · '))}</small>${badge(x.pay)}</span>
           <span class="rp-amt"><b>${esc(eur(x.fee))}</b></span></li>`).join('')}
         ${d ? `<li class="rp-km ${k && k.pay ? 'is-paid' : ''}"><span class="rp-chk">${k && !k.pay ? chk('k', d, sel.k.has(d)) : ''}</span>
-          <span class="rp-what"><strong><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('rpKm'))}</strong><small class="muted">${esc(t('rpKmHelp'))}</small>${k ? badge(k.pay) : ''}</span>
+          <span class="rp-what"><strong><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('rpKm'))}</strong><small class="muted">${esc(city ? t('rpKmFrom', { c: city, p: [...new Set(list.map(x => String(x.place).split(' – ')[0]).filter(Boolean))].join(', ') || '—' }) : t('rpKmHelp'))}</small>${k ? badge(k.pay) : ''}</span>
           <span class="rp-amt">${edit && !(k && k.pay) ? `<label class="rp-km-in"><input type="text" inputmode="decimal" data-change="rp-km" data-uid="${esc(uid)}" data-date="${d}" value="${k ? esc(euroIt(k.amount)) : ''}" placeholder="0,00" aria-label="${esc(t('rpKm'))} ${esc(rpDayLbl(d))}"> €</label>` : `<b>${esc(eur(k ? k.amount : 0))}</b>`}</span></li>` : ''}
       </ul></div>`;
     };
@@ -4603,7 +4606,7 @@
       const items = D.items.filter(want), kms = Object.values(D.km).filter(want).sort((a, b) => a.date.localeCompare(b.date));
       const s = rpSum(items, kms), paid = rpSum(items.filter(x => x.pay), kms.filter(x => x.pay)).total;
       room(24); pdf.setFillColor(29, 54, 44); pdf.rect(L, y - 5, R - L, 8, 'F'); pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11.5);
-      pdf.text(r.name || (D.pays[0] || {}).name || '—', L + 2, y); pdf.text(eur(s.total), R - 2, y, { align: 'right' }); pdf.setTextColor(0, 0, 0); y += 8;
+      pdf.text((r.name || (D.pays[0] || {}).name || '—') + (r.city ? ` (${r.city})` : ''), L + 2, y); pdf.text(eur(s.total), R - 2, y, { align: 'right' }); pdf.setTextColor(0, 0, 0); y += 8;
       pdf.setFontSize(9);
       if (!items.length && !kms.length) { pdf.setFont('helvetica', 'italic'); pdf.text('Nessuna voce nel periodo.', L + 2, y); y += 7; }
       const rows = items.map(x => ({ d: x.date, txt: `${x.label}${x.tour ? ' · ' + x.tour : ''}${x.place ? ' · ' + x.place : ''}`, a: x.fee, pay: x.pay }))
@@ -5087,6 +5090,13 @@
       window.Cloud.setRefPhone(el.dataset.email, phone).then(() => { const r = (ui.scorers || []).find(x => x.email === el.dataset.email); if (r) r.phone = phone; ui.flash = { text: t('saved') }; render(); })
         .catch(e => warn('scorerErr', { code: e.code || e.message }));
     },
+    'ref-city': el => {
+      const v = prompt(t('refCityAsk'), el.dataset.v || '');
+      if (v == null) return;
+      const city = v.trim().slice(0, 60);
+      window.Cloud.setRefCity(el.dataset.email, city).then(() => { const r = (ui.scorers || []).find(x => x.email === el.dataset.email); if (r) r.city = city; ui.flash = { text: t('saved') }; render(); })
+        .catch(e => warn('scorerErr', { code: e.code || e.message }));
+    },
     'rp-month': el => { ui.rpMonth = ymShift(ui.rpMonth || ymNow(), +el.dataset.d); render(); },
     'rp-none': () => { if (ui.rpSel) { ui.rpSel.m.clear(); ui.rpSel.k.clear(); } render(); },
     'rp-all': el => {
@@ -5257,9 +5267,9 @@
       const btn = f.querySelector('button.primary'); btn.disabled = true;
       const name = f.name.value.trim(), email = f.email.value.trim();
       if (email && f.password.value.length < 6) { btn.disabled = false; return warn('refNeedPw'); }
-      const phone = refPhoneClean(f.phone ? f.phone.value : '');
-      window.Cloud.addReferee(name, email, f.password.value, phone)
-        .then(res => { ui.scorers = (ui.scorers || []).filter(x => x.email !== res.email).concat([Object.assign({ email: res.email, kind: 'ref', name, uid: res.uid, phone }, res.code ? { code: res.code } : {})]); (ui.keep || {})['ref-new'] = false; ui.flash = { text: res.code ? t('refAddedCode', { n: name, c: res.code }) : t('refAdded', { n: name, e: email }) }; render(); })
+      const phone = refPhoneClean(f.phone ? f.phone.value : ''), city = f.city ? f.city.value.trim().slice(0, 60) : '';
+      window.Cloud.addReferee(name, email, f.password.value, phone, city)
+        .then(res => { ui.scorers = (ui.scorers || []).filter(x => x.email !== res.email).concat([Object.assign({ email: res.email, kind: 'ref', name, uid: res.uid, phone, city }, res.code ? { code: res.code } : {})]); (ui.keep || {})['ref-new'] = false; ui.flash = { text: res.code ? t('refAddedCode', { n: name, c: res.code }) : t('refAdded', { n: name, e: email }) }; render(); })
         .catch(err => { btn.disabled = false; warn(err.code === 'ref-exists' ? 'refExists' : err.code === 'ref-member' ? 'refMember' : 'scorerErr', { code: err.code || err.message }); });
     },
     'scorer-add': f => {
@@ -5324,7 +5334,7 @@
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
   const CASH_FORMS = new Set(['ca-save']);
-  const REFS_ACTIONS = new Set(['rp-month', 'rp-none', 'rp-all', 'rp-del', 'rp-pick-all', 'rp-report', 'ref-phone', 'ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
+  const REFS_ACTIONS = new Set(['ref-city', 'rp-month', 'rp-none', 'rp-all', 'rp-del', 'rp-pick-all', 'rp-report', 'ref-phone', 'ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
   const REF_ACTIONS = new Set(['rp-month', 'ref-confirm', 'ref-decline', 'tm-nums-edit', 'notice-dismiss']);   // arbitro
   const SCORER_ACTIONS = new Set(['vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'pdf-view', 'pdf-zip']);
   const PUBLIC_FORMS = new Set(['tm-codelogin', 'login', 'register', 'complete-profile']);
