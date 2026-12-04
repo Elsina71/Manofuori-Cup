@@ -4634,8 +4634,9 @@
   function viewKmTable() {
     const D = kmDraft();
     if (!D || !ui.scorers) return `<div class="empty">${esc(t('loading'))}</div>`;
-    const links = r => { const a = encodeURIComponent(r.a), b = encodeURIComponent(r.b);
-      return `<a class="btn small" href="https://www.viamichelin.it/web/Itinerari?departure=${a}&arrival=${b}" target="_blank" rel="noopener">ViaMichelin</a>
+    // ViaMichelin non accetta più un percorso già compilato nel link: si apre il suo pianificatore e si scrivono le due città
+    const links = r => { const a = encodeURIComponent(r.a + ', Sardegna'), b = encodeURIComponent(r.b + ', Sardegna');
+      return `<a class="btn small" href="https://www.viamichelin.it/" target="_blank" rel="noopener" title="${esc(t('kmVmTip', { a: r.a, b: r.b }))}">ViaMichelin</a>
         <a class="btn small" href="https://www.google.com/maps/dir/?api=1&origin=${a}&destination=${b}&travelmode=driving" target="_blank" rel="noopener">Maps</a>`; };
     const row = (r, i) => `<tr data-i="${i}" class="${r.todo && !(r.km > 0) && !r.free ? 'km-todo' : ''} ${r.free ? 'km-free' : ''}">
         <td data-l="${esc(t('kmColA'))}"><input name="a" value="${esc(r.a)}" maxlength="60" aria-label="${esc(t('kmColA'))}"></td>
@@ -4647,7 +4648,7 @@
         <td class="km-links">${links(r)}<button type="button" class="btn small danger" data-action="km-del" data-i="${i}" aria-label="${esc(t('kmDel'))}"><i class="ti ti-trash" aria-hidden="true"></i></button></td></tr>`;
     const todo = D.rows.filter(r => !r.free && !(r.km > 0)).length;
     return `<div class="page-head"><p><a href="#/settings" class="btn small"><i class="ti ti-arrow-left" aria-hidden="true"></i> ${esc(t('navSettings'))}</a></p>
-        <h1><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('kmTitle'))}</h1><p class="muted">${esc(t('kmIntro'))}</p></div>
+        <h1><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('kmTitle'))}</h1><p class="muted">${esc(t('kmIntro'))}</p><p class="muted small">${esc(t('kmVmNote'))}</p></div>
       ${todo ? `<p class="note warn"><i class="ti ti-alert-triangle" aria-hidden="true"></i> ${esc(t('kmTodoNote', { n: todo }))}</p>` : ''}
       <form class="card km-form" data-form="km-table" autocomplete="off">
         <label class="km-rate">${esc(t('kmRateDef'))} <span><input name="rateDef" type="text" inputmode="decimal" value="${esc(euroIt(D.rate))}"> €/km</span></label>
