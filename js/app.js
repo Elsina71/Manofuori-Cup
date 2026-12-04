@@ -4624,12 +4624,16 @@
   function kmDraft() {
     if (ui.kmDraft) return ui.kmDraft;
     if (!S().kmTable || !ui.scorers) { refList(); return null; }
-    const T = kmTable(), rows = T.rows.map(r => ({ a: r.a, b: r.b, km: +r.km || 0, rate: typeof r.rate === 'number' ? r.rate : T.rate, free: !!r.free }));
-    // combinazioni che servono (città degli arbitri × comuni delle palestre) e non sono ancora in tabella
-    const cities = [...new Set(refList().map(r => (r.city || '').trim()).filter(Boolean))];
-    const towns = [...new Set((S().vmatches || []).map(m => gymTown(m.place)).filter(Boolean))];
-    cities.forEach(c => towns.forEach(tw => { if (normC(c) !== normC(tw) && !rows.some(r => pairKey(r.a, r.b) === pairKey(c, tw))) rows.push({ a: c, b: tw, km: 0, rate: T.rate, free: false, todo: true }); }));
-    return (ui.kmDraft = { rate: T.rate, rows });
+    const T = kmTable(), d = S().kmTable || {}, rows = T.rows.map(r => ({ a: r.a, b: r.b, km: +r.km || 0, rate: typeof r.rate === 'number' ? r.rate : T.rate, free: !!r.free }));
+    return kmCombos(ui.kmDraft = { rate: T.rate, rows, cities: (d.cities || []).slice(), towns: (d.towns || []).slice() });
+  }
+  // genera le combinazioni: tutte le città degli arbitri (e quelle inserite a mano) × tutte le location (comuni delle palestre e quelle inserite a mano)
+  function kmCombos(D) {
+    const uniq = l => { const m = new Map(); l.map(x => (x || '').trim()).filter(Boolean).forEach(x => { if (!m.has(normC(x))) m.set(normC(x), x); }); return [...m.values()]; };
+    const cities = uniq(refList().map(r => r.city).concat(D.cities));
+    const towns = uniq((S().vmatches || []).map(m => gymTown(m.place)).concat(D.towns));
+    cities.forEach(c => towns.forEach(tw => { if (normC(c) !== normC(tw) && !D.rows.some(r => pairKey(r.a, r.b) === pairKey(c, tw))) D.rows.push({ a: c, b: tw, km: 0, rate: D.rate, free: false, todo: true }); }));
+    return D;
   }
   function viewKmTable() {
     const D = kmDraft();
@@ -4654,8 +4658,12 @@
         <label class="km-rate">${esc(t('kmRateDef'))} <span><input name="rateDef" type="text" inputmode="decimal" value="${esc(euroIt(D.rate))}"> €/km</span></label>
         <div class="table-wrap"><table class="km-table"><thead><tr><th>${esc(t('kmColA'))}</th><th>${esc(t('kmColB'))}</th><th>${esc(t('kmColKm'))}</th><th>${esc(t('kmColRate'))}</th><th>${esc(t('kmColFree'))}</th><th>${esc(t('kmColTot'))}</th><th></th></tr></thead>
           <tbody>${D.rows.map(row).join('')}</tbody></table></div>
-        <div class="km-add"><input name="newA" placeholder="${esc(t('kmColA'))}" maxlength="60" aria-label="${esc(t('kmColA'))}"><input name="newB" placeholder="${esc(t('kmColB'))}" maxlength="60" aria-label="${esc(t('kmColB'))}">
-          <button type="button" class="btn small" data-action="km-add"><i class="ti ti-plus" aria-hidden="true"></i> ${esc(t('kmAdd'))}</button></div>
+        <div class="km-add">
+          <label><span>${esc(t('kmNewCity'))}</span><span class="km-add-row"><input name="newA" placeholder="${esc(t('kmNewCityPh'))}" maxlength="60" aria-label="${esc(t('kmNewCity'))}">
+            <button type="button" class="btn small" data-action="km-add" data-k="a"><i class="ti ti-plus" aria-hidden="true"></i> ${esc(t('kmAddBtn'))}</button></span></label>
+          <label><span>${esc(t('kmNewTown'))}</span><span class="km-add-row"><input name="newB" placeholder="${esc(t('kmNewTownPh'))}" maxlength="60" aria-label="${esc(t('kmNewTown'))}">
+            <button type="button" class="btn small" data-action="km-add" data-k="b"><i class="ti ti-plus" aria-hidden="true"></i> ${esc(t('kmAddBtn'))}</button></span></label>
+        </div>
         <div class="form-actions"><button type="button" class="btn" data-action="km-reset">${esc(t('kmReset'))}</button><button class="btn primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> ${esc(t('kmSave'))}</button></div>
       </form>`;
   }
@@ -5188,10 +5196,12 @@
         .catch(e => warn('scorerErr', { code: e.code || e.message }));
     },
     'km-add': el => {
-      const f = el.closest('form'), D = kmRead(f), a = f.newA.value.trim(), b = f.newB.value.trim();
-      if (!a || !b) return warn('kmNeedCities');
-      if (D.rows.some(r => pairKey(r.a, r.b) === pairKey(a, b))) return warn('kmExists', { a, b });
-      D.rows.push({ a, b, km: 0, rate: D.rate, free: false }); render();
+      const f = el.closest('form'), D = kmRead(f), city = el.dataset.k === 'a', inp = city ? f.newA : f.newB, v = inp.value.trim().slice(0, 60);
+      if (!v) return warn(city ? 'kmNeedCity' : 'kmNeedTown');
+      const list = city ? D.cities : D.towns, n = D.rows.length;
+      if (!list.some(x => normC(x) === normC(v))) list.push(v);
+      kmCombos(D); inp.value = '';
+      ui.flash = { text: t('kmAdded', { v, n: D.rows.length - n }) }; render();
     },
     'km-del': el => { const D = kmRead(el.closest('form')); D.rows.splice(+el.dataset.i, 1); render(); },
     'km-reset': () => { ui.kmDraft = null; render(); },
@@ -5358,7 +5368,8 @@
         if (r.free || r.km > 0) rows.push({ a: r.a.slice(0, 60), b: r.b.slice(0, 60), km: r.km, rate: r.rate, free: r.free });
       }
       const btn = f.querySelector('button.primary'); if (btn) btn.disabled = true;
-      window.Cloud.saveKmTable(D.rate, rows).then(() => { ui.kmDraft = null; ui.flash = { text: t('kmSaved', { n: rows.length }) }; render(); })
+      const keep = l => [...new Set(l.map(x => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 200);
+      window.Cloud.saveKmTable(D.rate, rows, keep(D.cities), keep(D.towns)).then(() => { ui.kmDraft = null; ui.flash = { text: t('kmSaved', { n: rows.length }) }; render(); })
         .catch(e => { if (btn) btn.disabled = false; vErr(e); });
     },
     'rp-pay': f => {
