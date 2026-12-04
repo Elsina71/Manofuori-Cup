@@ -111,6 +111,31 @@ service cloud.firestore {
       allow delete: if isRefBoss() && resource.data.get('kind', '') == 'ref';
     }
 
+    // RIMBORSI DEGLI ARBITRI: li gestiscono admin e responsabile arbitri; l'arbitro vede solo i suoi (in lettura).
+    // refKm/{uid}: rimborso km scritto a mano, un importo in euro per giornata ({ 'AAAA-MM-GG': euro }).
+    match /refKm/{uid} {
+      allow read: if isRefBoss() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if isRefBoss() && request.resource.data.keys().hasOnly(['uid', 'km'])
+        && request.resource.data.uid == uid && request.resource.data.km is map && request.resource.data.km.size() <= 400;
+      allow delete: if isRefBoss();
+    }
+    // refPayments/{id}: pagamento registrato (gare e km pagati, modalità, data, nota).
+    function refPayOk(d) {
+      return d.keys().hasOnly(['uid', 'name', 'items', 'km', 'fees', 'kmTot', 'total', 'method', 'paidAt', 'note', 'at', 'by'])
+        && d.uid is string && d.uid.size() > 0 && d.name is string && d.name.size() <= 120
+        && d.items is list && d.items.size() <= 300 && d.km is list && d.km.size() <= 100
+        && (d.items.size() + d.km.size()) > 0
+        && d.method in ['bonifico', 'contanti'] && d.paidAt is string && d.paidAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.note is string && d.note.size() <= 500
+        && (d.total is int || d.total is float) && d.total >= 0 && d.total < 100000
+        && (d.fees is int || d.fees is float) && (d.kmTot is int || d.kmTot is float);
+    }
+    match /refPayments/{id} {
+      allow read: if isRefBoss() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create, update: if isRefBoss() && refPayOk(request.resource.data);
+      allow delete: if isRefBoss();
+    }
+
     // referti/{torneo}_{gara}: un documento per gara con tutti i dati del referto (firme comprese).
     match /referti/{id} {
       allow read: if isStaff();

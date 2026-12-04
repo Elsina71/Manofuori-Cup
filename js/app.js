@@ -100,6 +100,7 @@
       if (window.Cloud.watchMyLineups) window.Cloud.watchMyLineups(luWatchIds());
       if (window.Cloud.watchEditorial) window.Cloud.watchEditorial(!r[0] || r[0] === 'a');
       if (window.Cloud.watchAlbums) window.Cloud.watchAlbums(r[0] === 'foto' || r[0] === 'vt');
+      if (window.Cloud.watchRefPay) window.Cloud.watchRefPay((r[0] === 'arbitri' && refBoss()) || (r[0] === 'mine' && isRef()));
       if (r[0] !== 'foto') ui.lb = null;
       window.Cloud.watchReferti(r[0] === 'vt' && vtById(r[1]) && r[2] === 'referti' ? r[1] : null);
     }
@@ -110,6 +111,7 @@
     else if (r[0] === 'mine') { nav = 'mine'; html = viewMineVolley(); }
     else if (r[0] === 'me') { nav = 'me'; html = viewProfile(); }
     else if (r[0] === 'teams') { nav = 'teams'; html = viewTeams(); }
+    else if (r[0] === 'arbitri' && refBoss() && r[1]) { nav = 'refs'; html = viewRefPay(decodeURIComponent(r[1])); }
     else if (r[0] === 'arbitri' && refBoss()) { nav = 'refs'; html = viewRefs(); }
     // link del codice del capitano: apre Squadre con il codice già scritto
     else if (r[0] === 'codice') { ui.claimCode = r[1] || ''; location.replace('#/teams'); if (!myUid() && ui.claimCode) codeEnter(ui.claimCode); return; }
@@ -4366,7 +4368,9 @@
       ${toConfirm.length ? `<p class="note warn"><i class="ti ti-bell" aria-hidden="true"></i> ${esc(t(toConfirm.length === 1 ? 'refToConfirmNote1' : 'refToConfirmNote', { k: toConfirm.length }))}</p>` : ''}
       <h2 class="section-title">${esc(t('refMyGames'))}</h2>
       ${open.map(card).join('') || `<div class="card"><p class="muted">${esc(t('refNoAssigned'))}</p></div>`}
-      ${all.length > open.length ? `<details class="card sub-form"><summary>${esc(t('refPlayedList', { n: all.length - open.length }))}</summary>${all.filter(m => m.status === 'done').map(card).join('')}</details>` : ''}`;
+      ${all.length > open.length ? `<details class="card sub-form"><summary>${esc(t('refPlayedList', { n: all.length - open.length }))}</summary>${all.filter(m => m.status === 'done').map(card).join('')}</details>` : ''}
+      <h2 class="section-title"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t('rpMine'))}</h2>
+      ${rpBody(myUid(), sc.name || '', false)}`;
   }
 
   // designa, cambia o revoca (uid '') l'arbitro di una gara: chi perde la convocazione riceve l'avviso
@@ -4469,16 +4473,161 @@
           <div class="form-actions"><button class="btn primary"><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refAdd'))}</button></div>
         </form><p class="muted small">${esc(t('refNewHelp'))}</p></details>
       <div class="card"><h2>${esc(t('refListTitle'))} (${refs.length})</h2>
-        ${!ui.scorers ? `<p class="muted">${esc(t('loading'))}</p>` : refs.length ? `<ul class="reg-list">${refs.map(r => `<li><span><strong>${esc(r.name)}</strong> <span class="badge">${esc(t(count(r.uid) === 1 ? 'refGames1' : 'refGames', { n: count(r.uid) }))}</span><br>${r.code ? `<small class="muted">${esc(t('refCodeLbl'))}</small> <code class="code-pill">${esc(r.code)}</code>` : `<small class="muted">${esc(r.email)}</small>`}
+        ${!ui.scorers ? `<p class="muted">${esc(t('loading'))}</p>` : refs.length ? `<ul class="reg-list rp-refs">${refs.map(r => `<li class="${(ui.rpPick || []).includes(r.uid) ? 'rp-picked' : ''}"><span><label class="check rp-pick"><input type="checkbox" data-change="rp-pick" data-uid="${esc(r.uid || '')}" ${(ui.rpPick || []).includes(r.uid) ? 'checked' : ''} aria-label="${esc(t('rpPickRef', { n: r.name }))}"></label><strong>${esc(r.name)}</strong> <span class="badge">${esc(t(count(r.uid) === 1 ? 'refGames1' : 'refGames', { n: count(r.uid) }))}</span><br>${r.code ? `<small class="muted">${esc(t('refCodeLbl'))}</small> <code class="code-pill">${esc(r.code)}</code>` : `<small class="muted">${esc(r.email)}</small>`}
           <br><small class="muted"><i class="ti ti-phone" aria-hidden="true"></i> ${r.phone ? esc(fmtPhone(r.phone)) : esc(t('refNoPhone'))}</small> <button class="btn small" data-action="ref-phone" data-email="${esc(r.email)}" data-v="${esc(r.phone || '')}">${esc(t(r.phone ? 'refPhoneEdit' : 'refPhoneAdd'))}</button></span>
-          <span class="btn-row">${r.code ? `<button class="btn small" data-action="ref-code-copy" data-code="${esc(r.code)}" data-name="${esc(r.name)}"><i class="ti ti-link" aria-hidden="true"></i> ${esc(t('tmCodeCopy'))}</button>
+          <span class="btn-row"><a class="btn small primary" href="#/arbitri/${encodeURIComponent(r.uid || '')}"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t('rpTitle'))}${rpDueBadge(r.uid)}</a>${r.code ? `<button class="btn small" data-action="ref-code-copy" data-code="${esc(r.code)}" data-name="${esc(r.name)}"><i class="ti ti-link" aria-hidden="true"></i> ${esc(t('tmCodeCopy'))}</button>
           <button class="btn small" data-action="ref-code-renew" data-email="${esc(r.email)}" data-uid="${esc(r.uid || '')}" data-name="${esc(r.name)}"><i class="ti ti-refresh" aria-hidden="true"></i> ${esc(t('tmCodeNew'))}</button>`
           : `<button class="btn small" data-action="ref-resetpw" data-email="${esc(r.email)}"><i class="ti ti-mail-forward" aria-hidden="true"></i> ${esc(t('userResetPw'))}</button>`}
           <button class="btn small danger" data-action="ref-remove" data-email="${esc(r.email)}" data-uid="${esc(r.uid || '')}"><i class="ti ti-user-off" aria-hidden="true"></i> ${esc(t('refRemove'))}</button></span></li>`).join('')}</ul>`
           : `<p class="muted">${esc(t('refNoneYet'))}</p>`}</div>
+      ${refs.length ? rpReportCard(refs) : ''}
       <h2 class="section-title">${esc(t('refAssignTitle'))}</h2>
       ${filters}
       ${groups.map(block).join('') || `<div class="card"><p class="muted">${esc(t(pool.length ? 'refFNone' : 'refNoGames'))}</p></div>`}`;
+  }
+
+  // ====================================================================
+  // RIMBORSI DEGLI ARBITRI
+  // Compenso: 1 gara nel giorno e nella palestra = 20 €; 2 o più gare nello stesso giorno e nella stessa palestra = 15 € ciascuna.
+  // Rimborso km: un importo in euro per giornata, scritto a mano. Gestiscono admin e responsabile arbitri; l'arbitro vede i suoi.
+  // ====================================================================
+  const RP_FEE1 = 20, RP_FEE2 = 15, RP_METHODS = ['bonifico', 'contanti'];
+  const eur = v => `${euroIt(v)} €`;
+  const gN = n => `${n} ${n === 1 ? 'gara' : 'gare'}`;
+  const ymNow = () => todayStr().slice(0, 7);
+  const ymLabel = ym => { const x = new Date(ym + '-15T12:00:00'); const s = x.toLocaleDateString(I18n.locale(), { month: 'long', year: 'numeric' }); return s.charAt(0).toUpperCase() + s.slice(1); };
+  const ymShift = (ym, d) => { const x = new Date(ym + '-15T12:00:00'); x.setMonth(x.getMonth() + d); return x.toLocaleDateString('sv').slice(0, 7); };
+  const rpDayLbl = d => { if (!d) return t('vmNoDate'); const x = new Date(d + 'T12:00:00'); const s = `${x.toLocaleDateString(I18n.locale(), { weekday: 'long' })} ${fmtDate(d)}`; return s.charAt(0).toUpperCase() + s.slice(1); };
+  const payLine = p => t('rpPaidOn', { d: fmtDate(p.paidAt), m: t('rpM_' + p.method) });
+  // gare arbitrate (giocate o con la data passata), compenso, km e cosa è già pagato
+  function rpData(uid) {
+    const today = todayStr(), pays = (S().refPays || []).filter(p => p.uid === uid);
+    const paidM = new Map(), paidK = new Map();
+    pays.forEach(p => { (p.items || []).forEach(i => paidM.set(i.mid, { p, i })); (p.km || []).forEach(k => paidK.set(k.date, { p, k })); });
+    const played = (S().vmatches || []).filter(m => m.referee === uid && !m.refDeclinedAt && m.home && m.away && vtById(m.tid) && (m.status === 'done' || (m.date && m.date < today)));
+    const grp = {}; played.forEach(m => { const k = (m.date || '') + '|' + (m.place || ''); grp[k] = (grp[k] || 0) + 1; });
+    const items = played.map(m => {
+      const tour = vtById(m.tid), pd = paidM.get(m.id);
+      return { mid: m.id, date: m.date || '', time: m.time || '', place: m.place || '', label: `${vTeamName(tour, m.home)} – ${vTeamName(tour, m.away)}`, tour: `${vtShortName(tour)} · ${tour.level}`,
+        fee: pd ? pd.i.fee : grp[(m.date || '') + '|' + (m.place || '')] > 1 ? RP_FEE2 : RP_FEE1, pay: pd ? pd.p : null };
+    });
+    // gare già pagate che non sono più in calendario (torneo cancellato, arbitro cambiato): restano dal pagamento
+    paidM.forEach(({ p, i }, mid) => { if (!items.some(x => x.mid === mid)) items.push(Object.assign({ time: '', tour: '' }, i, { pay: p })); });
+    const kmMap = (S().refKm || {})[uid] || {}, km = {};
+    Object.entries(kmMap).forEach(([d, a]) => { if (+a > 0) km[d] = { date: d, amount: +a, pay: null }; });
+    paidK.forEach(({ p, k }, d) => { km[d] = { date: d, amount: k.amount, pay: p }; });
+    items.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    return { items, km, pays };
+  }
+  const rpSum = (items, kms) => { const fees = items.reduce((s, x) => s + x.fee, 0), kmTot = kms.reduce((s, x) => s + x.amount, 0); return { fees, kmTot, total: fees + kmTot }; };
+  const rpDueBadge = uid => { if (!uid || !S().refPays || !S().refKm) return ''; const D = rpData(uid), d = rpSum(D.items.filter(x => !x.pay), Object.values(D.km).filter(x => !x.pay)).total; return d > 0 ? ` <span class="rp-due-pill">${esc(t('rpDueShort', { a: eur(d) }))}</span>` : ''; };
+  const rpSel = uid => { if (!ui.rpSel || ui.rpSel.uid !== uid) ui.rpSel = { uid, m: new Set(), k: new Set() }; return ui.rpSel; };
+  // resoconto del mese di un arbitro (edit = admin o responsabile arbitri; altrimenti solo lettura)
+  function rpBody(uid, name, edit) {
+    if (!S().refPays || !S().refKm) return `<div class="card"><p class="muted">${esc(t('loading'))}</p></div>`;
+    const ym = ui.rpMonth || ymNow(), D = rpData(uid), sel = rpSel(uid);
+    const inMonth = d => (d || '').slice(0, 7) === ym || (!d && ym === ymNow());
+    const items = D.items.filter(x => inMonth(x.date)), days = [...new Set(items.map(x => x.date).concat(Object.keys(D.km).filter(inMonth)))].sort();
+    const kms = days.map(d => D.km[d]).filter(Boolean);
+    const all = rpSum(D.items, Object.values(D.km)), allDue = rpSum(D.items.filter(x => !x.pay), Object.values(D.km).filter(x => !x.pay));
+    const mon = rpSum(items, kms), monPaid = rpSum(items.filter(x => x.pay), kms.filter(x => x.pay));
+    const badge = p => p ? `<span class="badge st-done" title="${esc(p.note || '')}"><i class="ti ti-check" aria-hidden="true"></i> ${esc(payLine(p))}</span>` : `<span class="badge ref-todo">${esc(t('rpDue'))}</span>`;
+    const chk = (kind, v, on) => edit ? `<input type="checkbox" data-change="rp-check" data-kind="${kind}" data-v="${esc(v)}" ${on ? 'checked' : ''} aria-label="${esc(t('rpPick'))}">` : '';
+    const dayBlock = d => {
+      const list = items.filter(x => x.date === d), k = D.km[d];
+      return `<div class="card rp-day"><h3><i class="ti ti-calendar" aria-hidden="true"></i> ${esc(rpDayLbl(d))}</h3><ul class="rp-list">
+        ${list.map(x => `<li class="${x.pay ? 'is-paid' : ''}"><span class="rp-chk">${x.pay ? '' : chk('m', x.mid, sel.m.has(x.mid))}</span>
+          <span class="rp-what"><strong>${esc(x.label)}</strong><small class="muted">${esc([x.tour, x.time, x.place].filter(Boolean).join(' · '))}</small>${badge(x.pay)}</span>
+          <span class="rp-amt"><b>${esc(eur(x.fee))}</b></span></li>`).join('')}
+        ${d ? `<li class="rp-km ${k && k.pay ? 'is-paid' : ''}"><span class="rp-chk">${k && !k.pay ? chk('k', d, sel.k.has(d)) : ''}</span>
+          <span class="rp-what"><strong><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('rpKm'))}</strong><small class="muted">${esc(t('rpKmHelp'))}</small>${k ? badge(k.pay) : ''}</span>
+          <span class="rp-amt">${edit && !(k && k.pay) ? `<label class="rp-km-in"><input type="text" inputmode="decimal" data-change="rp-km" data-uid="${esc(uid)}" data-date="${d}" value="${k ? esc(euroIt(k.amount)) : ''}" placeholder="0,00" aria-label="${esc(t('rpKm'))} ${esc(rpDayLbl(d))}"> €</label>` : `<b>${esc(eur(k ? k.amount : 0))}</b>`}</span></li>` : ''}
+      </ul></div>`;
+    };
+    const selItems = D.items.filter(x => !x.pay && sel.m.has(x.mid)), selKm = Object.values(D.km).filter(x => !x.pay && sel.k.has(x.date)), S2 = rpSum(selItems, selKm);
+    const dueHere = items.some(x => !x.pay) || kms.some(x => !x.pay);
+    const bar = !edit ? '' : `<div class="card rp-bar ${selItems.length || selKm.length ? 'is-sticky' : ''}">
+        <div class="btn-row">${dueHere ? `<button class="btn small" data-action="rp-all" data-uid="${esc(uid)}"><i class="ti ti-checks" aria-hidden="true"></i> ${esc(t('rpPickAll'))}</button>` : ''}
+          ${selItems.length || selKm.length ? `<button class="btn small" data-action="rp-none"><i class="ti ti-square" aria-hidden="true"></i> ${esc(t('rpPickNone'))}</button>` : ''}</div>
+        <p class="rp-sel-sum">${esc(t('rpSelSum', { n: gN(selItems.length), f: eur(S2.fees), k: eur(S2.kmTot) }))} <strong>${esc(eur(S2.total))}</strong></p>
+        ${selItems.length || selKm.length ? `<form class="grid-form rp-payform" data-form="rp-pay" data-uid="${esc(uid)}" data-name="${esc(name)}" autocomplete="off">
+          <label>${esc(t('rpMethod'))}<select name="method" required><option value="">—</option>${RP_METHODS.map(m => `<option value="${m}">${esc(t('rpM_' + m))}</option>`).join('')}</select></label>
+          <label>${esc(t('rpPaidAt'))}<input name="paidAt" type="date" required value="${todayStr()}" max="${todayStr()}"></label>
+          <label class="span-all">${esc(t('rpNote'))} <small class="muted">${esc(t('refOptional'))}</small><input name="note" maxlength="300"></label>
+          <div class="form-actions"><button class="btn primary"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t('rpRecord', { a: eur(S2.total) }))}</button></div></form>`
+        : `<p class="muted small">${esc(t('rpPickHelp'))}</p>`}</div>`;
+    const pays = D.pays.slice().sort((a, b) => (b.paidAt || '').localeCompare(a.paidAt || '') || (b.at || 0) - (a.at || 0));
+    return `<div class="rp-sum card"><div><small class="muted">${esc(t('rpTotDue'))}</small><b class="rp-due">${esc(eur(allDue.total))}</b></div>
+        <div><small class="muted">${esc(t('rpTotPaid'))}</small><b>${esc(eur(all.total - allDue.total))}</b></div></div>
+      <div class="rp-month"><button class="btn small" data-action="rp-month" data-d="-1" aria-label="${esc(t('rpPrev'))}"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+        <h2>${esc(ymLabel(ym))}</h2><button class="btn small" data-action="rp-month" data-d="1" aria-label="${esc(t('rpNext'))}"><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
+      ${days.length ? days.map(dayBlock).join('') : `<div class="card"><p class="muted">${esc(t('rpNoGames'))}</p></div>`}
+      ${days.length ? `<div class="card rp-tot"><dl>
+        <dt>${esc(t('rpFees', { n: gN(items.length) }))}</dt><dd>${esc(eur(mon.fees))}</dd><dt>${esc(t('rpKm'))}</dt><dd>${esc(eur(mon.kmTot))}</dd>
+        <dt><strong>${esc(t('rpMonthTot'))}</strong></dt><dd><strong>${esc(eur(mon.total))}</strong></dd>
+        <dt>${esc(t('rpPaid'))}</dt><dd>${esc(eur(monPaid.total))}</dd><dt>${esc(t('rpDue'))}</dt><dd class="rp-due">${esc(eur(mon.total - monPaid.total))}</dd></dl></div>` : ''}
+      ${bar}
+      ${pays.length ? `<details class="card sub-form" data-keep="rp-pays" ${keepOpen('rp-pays', false)}><summary><i class="ti ti-receipt" aria-hidden="true"></i> ${esc(t('rpPayments'))} <small class="muted">(${pays.length})</small></summary>
+        <ul class="reg-list">${pays.map(p => `<li><span><strong>${esc(eur(p.total))}</strong> · ${esc(payLine(p))}<br><small class="muted">${esc(t('rpPayWhat', { n: gN((p.items || []).length), k: eur(p.kmTot || 0) }))}${p.note ? ' · ' + esc(p.note) : ''}</small></span>
+          ${edit ? `<button class="btn small danger" data-action="rp-del" data-id="${esc(p.id)}"><i class="ti ti-trash" aria-hidden="true"></i> ${esc(t('rpUndo'))}</button>` : ''}</li>`).join('')}</ul></details>` : ''}`;
+  }
+  function viewRefPay(uid) {
+    const r = refList().find(x => x.uid === uid), pays = (S().refPays || []).filter(p => p.uid === uid);
+    const name = r ? r.name : pays.length ? pays[0].name : ((S().vmatches || []).find(m => m.referee === uid) || {}).refereeName || '';
+    return `<div class="page-head"><p><a href="#/arbitri" class="btn small"><i class="ti ti-arrow-left" aria-hidden="true"></i> ${esc(t('navRefs'))}</a></p>
+        <h1><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t('rpTitle'))} · ${esc(name || '—')}</h1><p class="muted">${esc(t('rpIntro'))}</p></div>
+      ${rpBody(uid, name, true)}`;
+  }
+  // resoconto in PDF degli arbitri evidenziati, per stato (tutti, pagati, da pagare) e periodo
+  async function rpReportPdf(uids, F) {
+    const JsPDF = await loadJsPdf();
+    const pdf = new JsPDF({ unit: 'mm', format: 'a4' }), L = 14, R = 196;
+    const inP = d => (!F.from || (d && d >= F.from)) && (!F.to || (d && d <= F.to));
+    const want = x => (F.state === 'paid' ? !!x.pay : F.state === 'due' ? !x.pay : true) && inP(x.date);
+    const per = `${F.from ? fmtDate(F.from) : '…'} – ${F.to ? fmtDate(F.to) : '…'}`;
+    let y = 18;
+    const head = () => { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.text('Manofuori Cup · Resoconto rimborsi arbitri', L, y);
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); y += 6; pdf.text(`Periodo: ${per} · ${t('rpS_' + (F.state || 'all'))} · creato il ${fmtDate(todayStr())}`, L, y); y += 8; };
+    const room = h => { if (y + h > 282) { pdf.addPage(); y = 18; } };
+    head();
+    const grand = { fees: 0, kmTot: 0, total: 0, paid: 0 };
+    uids.forEach(uid => {
+      const r = refList().find(x => x.uid === uid) || {}, D = rpData(uid);
+      const items = D.items.filter(want), kms = Object.values(D.km).filter(want).sort((a, b) => a.date.localeCompare(b.date));
+      const s = rpSum(items, kms), paid = rpSum(items.filter(x => x.pay), kms.filter(x => x.pay)).total;
+      room(24); pdf.setFillColor(29, 54, 44); pdf.rect(L, y - 5, R - L, 8, 'F'); pdf.setTextColor(255, 255, 255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11.5);
+      pdf.text(r.name || (D.pays[0] || {}).name || '—', L + 2, y); pdf.text(eur(s.total), R - 2, y, { align: 'right' }); pdf.setTextColor(0, 0, 0); y += 8;
+      pdf.setFontSize(9);
+      if (!items.length && !kms.length) { pdf.setFont('helvetica', 'italic'); pdf.text('Nessuna voce nel periodo.', L + 2, y); y += 7; }
+      const rows = items.map(x => ({ d: x.date, txt: `${x.label}${x.tour ? ' · ' + x.tour : ''}${x.place ? ' · ' + x.place : ''}`, a: x.fee, pay: x.pay }))
+        .concat(kms.map(k => ({ d: k.date, txt: 'Rimborso km', a: k.amount, pay: k.pay }))).sort((a, b) => a.d.localeCompare(b.d));
+      rows.forEach(x => {
+        const lines = pdf.splitTextToSize(x.txt, 98); room(lines.length * 4 + 3);
+        pdf.setFont('helvetica', 'normal'); pdf.text(x.d ? fmtDate(x.d) : '—', L + 2, y); pdf.text(lines, L + 24, y);
+        pdf.text(x.pay ? `pagato ${fmtDate(x.pay.paidAt)} (${x.pay.method})` : 'da pagare', L + 126, y); pdf.text(eur(x.a), R - 2, y, { align: 'right' });
+        y += lines.length * 4 + 1.6; pdf.setDrawColor(225); pdf.line(L, y - 3, R, y - 3);
+      });
+      room(14); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5);
+      pdf.text(`Compensi ${eur(s.fees)} · Km ${eur(s.kmTot)} · Pagato ${eur(paid)} · Da pagare ${eur(s.total - paid)}`, R - 2, y + 1, { align: 'right' }); y += 10;
+      grand.fees += s.fees; grand.kmTot += s.kmTot; grand.total += s.total; grand.paid += paid;
+    });
+    room(20); pdf.setDrawColor(29, 54, 44); pdf.setLineWidth(.6); pdf.line(L, y - 3, R, y - 3); pdf.setLineWidth(.2);
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11); pdf.text(`Totale (${uids.length} ${uids.length === 1 ? "arbitro" : "arbitri"})`, L, y + 3); pdf.text(eur(grand.total), R - 2, y + 3, { align: 'right' });
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9.5); pdf.text(`Compensi ${eur(grand.fees)} · Km ${eur(grand.kmTot)} · Pagato ${eur(grand.paid)} · Da pagare ${eur(grand.total - grand.paid)}`, L, y + 9);
+    const n = pdf.getNumberOfPages(); for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(`Pagina ${i} di ${n}`, R, 290, { align: 'right' }); pdf.setTextColor(0); }
+    return pdf;
+  }
+  // pannello "Resoconto rimborsi" nella pagina Arbitri
+  function rpReportCard(refs) {
+    const F = ui.rpRep || (ui.rpRep = { state: 'all', from: ymNow() + '-01', to: todayStr() }), picked = (ui.rpPick || []).filter(u => refs.some(r => r.uid === u));
+    return `<div class="card rp-report"><h2><i class="ti ti-file-invoice" aria-hidden="true"></i> ${esc(t('rpReport'))}</h2>
+      <p class="muted small">${esc(t('rpReportHelp', { n: picked.length }))}</p>
+      <div class="grid-form">
+        <label>${esc(t('rpState'))}<select data-change="rp-rep" data-key="state">${['all', 'due', 'paid'].map(s => `<option value="${s}" ${F.state === s ? 'selected' : ''}>${esc(t('rpS_' + s))}</option>`).join('')}</select></label>
+        <label>${esc(t('rpFrom'))}<input type="date" data-change="rp-rep" data-key="from" value="${esc(F.from || '')}"></label>
+        <label>${esc(t('rpTo'))}<input type="date" data-change="rp-rep" data-key="to" value="${esc(F.to || '')}"></label></div>
+      <div class="btn-row"><button class="btn small" data-action="rp-pick-all">${esc(t(picked.length === refs.length && refs.length ? 'rpPickNone' : 'rpPickAllRefs'))}</button>
+        <button class="btn primary" data-action="rp-report" ${picked.length ? '' : 'disabled'}><i class="ti ti-file-type-pdf" aria-hidden="true"></i> ${esc(t('rpReport'))}</button></div></div>`;
   }
 
   // Tornei tra cui scegliere per un account del campo: non chiusi, dal più vicino.
@@ -4931,6 +5080,28 @@
       window.Cloud.setRefPhone(el.dataset.email, phone).then(() => { const r = (ui.scorers || []).find(x => x.email === el.dataset.email); if (r) r.phone = phone; ui.flash = { text: t('saved') }; render(); })
         .catch(e => warn('scorerErr', { code: e.code || e.message }));
     },
+    'rp-month': el => { ui.rpMonth = ymShift(ui.rpMonth || ymNow(), +el.dataset.d); render(); },
+    'rp-none': () => { if (ui.rpSel) { ui.rpSel.m.clear(); ui.rpSel.k.clear(); } render(); },
+    'rp-all': el => {
+      const uid = el.dataset.uid, ym = ui.rpMonth || ymNow(), D = rpData(uid), sel = rpSel(uid), inM = d => (d || '').slice(0, 7) === ym || (!d && ym === ymNow());
+      D.items.filter(x => !x.pay && inM(x.date)).forEach(x => sel.m.add(x.mid));
+      Object.values(D.km).filter(x => !x.pay && inM(x.date)).forEach(x => sel.k.add(x.date));
+      render();
+    },
+    'rp-del': el => {
+      const p = (S().refPays || []).find(x => x.id === el.dataset.id);
+      if (!p || !refBoss() || !confirm(t('rpUndoConfirm', { a: eur(p.total), d: fmtDate(p.paidAt) }))) return;
+      window.Cloud.deleteRefPayment(p.id).then(() => { ui.flash = { text: t('rpUndone') }; render(); }).catch(vErr);
+    },
+    'rp-pick-all': () => { const all = refList().map(r => r.uid).filter(Boolean); ui.rpPick = (ui.rpPick || []).length === all.length ? [] : all; render(); },
+    'rp-report': el => {
+      const uids = (ui.rpPick || []).filter(u => refList().some(r => r.uid === u)), F = ui.rpRep || {};
+      if (!uids.length) return;
+      if (F.from && F.to && F.from > F.to) { warn('rpBadPeriod'); return; }
+      el.disabled = true;
+      rpReportPdf(uids, F).then(pdf => saveBlob(pdf.output('blob'), `rimborsi_arbitri_${F.from || 'inizio'}_${F.to || 'oggi'}.pdf`))
+        .catch(e => { console.warn(e); warn('rpPdfErr'); }).finally(() => { el.disabled = false; });
+    },
     'ref-filter-reset': () => { ui.refF = { group: (ui.refF || {}).group || '' }; ui.refFree = false; render(); },
     'ref-revoke': el => {
       const m = vmById(el.dataset.id);
@@ -5064,6 +5235,17 @@
       if (f.dataset.scope === 'home') S().noticeUntil = f.until ? f.until.value : '';
       setNotice(f.dataset.scope, f.text.value.trim());
     },
+    'rp-pay': f => {
+      const uid = f.dataset.uid, D = rpData(uid), sel = rpSel(uid);
+      const items = D.items.filter(x => !x.pay && sel.m.has(x.mid)), kms = Object.values(D.km).filter(x => !x.pay && sel.k.has(x.date));
+      if (!items.length && !kms.length) return;
+      const s2 = rpSum(items, kms), btn = f.querySelector('button.primary'); if (btn) btn.disabled = true;
+      window.Cloud.addRefPayment({ uid, name: f.dataset.name || '', method: f.method.value, paidAt: f.paidAt.value, note: f.note.value.trim().slice(0, 300),
+        items: items.map(x => ({ mid: x.mid, date: x.date, place: x.place, label: x.label, tour: x.tour, fee: x.fee })), km: kms.map(k => ({ date: k.date, amount: k.amount })),
+        fees: s2.fees, kmTot: s2.kmTot, total: s2.total })
+        .then(() => { sel.m.clear(); sel.k.clear(); ui.flash = { text: t('rpRecorded', { a: eur(s2.total) }) }; render(); })
+        .catch(e => { if (btn) btn.disabled = false; vErr(e); });
+    },
     'ref-add': f => {
       const btn = f.querySelector('button.primary'); btn.disabled = true;
       const name = f.name.value.trim(), email = f.email.value.trim();
@@ -5135,8 +5317,8 @@
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
   const CASH_FORMS = new Set(['ca-save']);
-  const REFS_ACTIONS = new Set(['ref-phone', 'ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
-  const REF_ACTIONS = new Set(['ref-confirm', 'ref-decline', 'tm-nums-edit', 'notice-dismiss']);   // arbitro
+  const REFS_ACTIONS = new Set(['rp-month', 'rp-none', 'rp-all', 'rp-del', 'rp-pick-all', 'rp-report', 'ref-phone', 'ref-revoke', 'ref-filter-reset', 'ref-code-copy', 'ref-code-renew', 'ref-remove', 'ref-resetpw', 'notice-dismiss']);   // responsabile arbitri
+  const REF_ACTIONS = new Set(['rp-month', 'ref-confirm', 'ref-decline', 'tm-nums-edit', 'notice-dismiss']);   // arbitro
   const SCORER_ACTIONS = new Set(['vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'pdf-view', 'pdf-zip']);
   const PUBLIC_FORMS = new Set(['tm-codelogin', 'login', 'register', 'complete-profile']);
   const SCORER_FORMS = new Set(['vm-save', 'vt-golden']);
@@ -5171,7 +5353,7 @@
     if (!f) return;
     e.preventDefault();
     const fn = forms[f.dataset.form];
-    if (fn && (admin() || (tourAdmin() && TOUR_FORMS.has(f.dataset.form)) || (cashier() && CASH_FORMS.has(f.dataset.form)) || PUBLIC_FORMS.has(f.dataset.form) || (scorer() && SCORER_FORMS.has(f.dataset.form)) || (member() && MEMBER_FORMS.has(f.dataset.form)) || (teamCap() && f.dataset.form === 'team-save') || (refBoss() && f.dataset.form === 'ref-add') || (isRef() && f.dataset.form === 'tm-nums'))) fn(f);
+    if (fn && (admin() || (tourAdmin() && TOUR_FORMS.has(f.dataset.form)) || (cashier() && CASH_FORMS.has(f.dataset.form)) || PUBLIC_FORMS.has(f.dataset.form) || (scorer() && SCORER_FORMS.has(f.dataset.form)) || (member() && MEMBER_FORMS.has(f.dataset.form)) || (teamCap() && f.dataset.form === 'team-save') || (refBoss() && (f.dataset.form === 'ref-add' || f.dataset.form === 'rp-pay')) || (isRef() && f.dataset.form === 'tm-nums'))) fn(f);
     submitMode = 'save';
   });
 
@@ -5301,6 +5483,26 @@
       case 'ref-assign': {
         if (!refBoss()) return;
         refAssign(el.dataset.id, el.value);
+        break;
+      }
+      case 'rp-pick': {
+        const set = new Set(ui.rpPick || []); if (el.checked) set.add(el.dataset.uid); else set.delete(el.dataset.uid);
+        ui.rpPick = [...set]; render(); break;
+      }
+      case 'rp-rep': ui.rpRep = Object.assign({}, ui.rpRep, { [el.dataset.key]: el.value }); render(); break;
+      case 'rp-check': {
+        if (!refBoss() || !ui.rpSel) return;
+        const set = el.dataset.kind === 'k' ? ui.rpSel.k : ui.rpSel.m;
+        if (el.checked) set.add(el.dataset.v); else set.delete(el.dataset.v);
+        // scegliendo una gara si prende anche il rimborso km della sua giornata (se c'è e non è pagato)
+        if (el.dataset.kind === 'm' && el.checked) { const x = rpData(ui.rpSel.uid), it = x.items.find(i => i.mid === el.dataset.v), k = it && x.km[it.date]; if (k && !k.pay) ui.rpSel.k.add(k.date); }
+        render(); break;
+      }
+      case 'rp-km': {
+        if (!refBoss()) return;
+        const v = el.value.trim() === '' ? 0 : Number(el.value.replace(/\s|€/g, '').replace(',', '.'));
+        if (!(v >= 0 && v < 10000)) { warn('rpKmBad'); render(); return; }
+        window.Cloud.setRefKm(el.dataset.uid, el.dataset.date, Math.round(v * 100) / 100).then(() => { ui.flash = { text: t('saved') }; render(); }).catch(vErr);
         break;
       }
       case 'ref-free': ui.refFree = el.checked; render(); break;

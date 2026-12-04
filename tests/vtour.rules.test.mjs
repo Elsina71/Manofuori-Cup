@@ -218,6 +218,23 @@ await t('torneo cancellato: l\'album resta visibile', assertSucceeds(getDoc(doc(
 await t('torneo cancellato: il capitano non pubblica più', assertFails(photo(capA, 'capA', 'ha', 'TF_a9')));
 await t('torneo cancellato: l\'admin pubblica ancora', assertSucceeds(photo(org, 'org', '', 'TF_b1')));
 await t('l\'admin tornei cancella l\'album', assertSucceeds(deleteDoc(doc(org, 'albums', 'TF'))));
+// rimborsi degli arbitri: admin e responsabile arbitri gestiscono; l'arbitro legge solo i suoi
+const PAY = { uid: 'ref1', name: 'Mario Arbitro', items: [{ mid: 'T3_g-A-d2-0', date: '2026-12-03', place: 'Pal', label: 'a – b', fee: 20 }], km: [{ date: '2026-12-03', amount: 12.5 }], fees: 20, kmTot: 12.5, total: 32.5, method: 'bonifico', paidAt: '2026-12-04', note: '', at: 1, by: 'boss' };
+await t('responsabile arbitri scrive il rimborso km', assertSucceeds(setDoc(doc(boss, 'refKm', 'ref1'), { uid: 'ref1', km: { '2026-12-03': 12.5 } })));
+await t('admin tornei scrive il rimborso km', assertSucceeds(setDoc(doc(org, 'refKm', 'ref2'), { uid: 'ref2', km: { '2026-12-03': 8 } })));
+await t('l\'arbitro non si scrive i km', assertFails(setDoc(doc(ref1, 'refKm', 'ref1'), { uid: 'ref1', km: { '2026-12-03': 99 } })));
+await t('l\'arbitro legge i suoi km', assertSucceeds(getDoc(doc(ref1, 'refKm', 'ref1'))));
+await t('l\'arbitro non legge i km di un altro', assertFails(getDoc(doc(ref2, 'refKm', 'ref1'))));
+await t('responsabile arbitri registra un pagamento', assertSucceeds(setDoc(doc(boss, 'refPayments', 'p1'), PAY)));
+await t('pagamento con modalità sconosciuta: no', assertFails(setDoc(doc(boss, 'refPayments', 'p2'), Object.assign({}, PAY, { method: 'assegno' }))));
+await t('pagamento senza data valida: no', assertFails(setDoc(doc(boss, 'refPayments', 'p2'), Object.assign({}, PAY, { paidAt: '4/12' }))));
+await t('utente normale non registra pagamenti', assertFails(setDoc(doc(user, 'refPayments', 'p3'), PAY)));
+await t('l\'arbitro non registra pagamenti', assertFails(setDoc(doc(ref1, 'refPayments', 'p3'), PAY)));
+await t('l\'arbitro legge i suoi pagamenti', assertSucceeds(getDocs(query(collection(ref1, 'refPayments'), where('uid', '==', 'ref1')))));
+await t('l\'arbitro non legge i pagamenti degli altri', assertFails(getDoc(doc(ref2, 'refPayments', 'p1'))));
+await t('utente normale non legge i pagamenti', assertFails(getDoc(doc(user, 'refPayments', 'p1'))));
+await t('admin tornei legge tutti i pagamenti', assertSucceeds(getDocs(collection(org, 'refPayments'))));
+await t('responsabile arbitri annulla il pagamento', assertSucceeds(deleteDoc(doc(boss, 'refPayments', 'p1'))));
 console.log(`\n${ok} ok, ${ko} falliti`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

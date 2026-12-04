@@ -2061,3 +2061,34 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .td-map:hover, .td-map:focus-visible { background: rgba(255,255,255,.06); }
 .td-teams { white-space: normal; overflow: visible; }
 .livetop h2 .live-badge { font-family: Inter, system-ui, sans-serif; font-size: 11px; }
+
+/* ===== Rimborsi degli arbitri ===== */
+.rp-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rp-sum > div { display: grid; gap: 2px; }
+.rp-sum b { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.rp-due { color: #f08c00; }
+.rp-month { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 10px; }
+.rp-month h2 { margin: 0; font-size: 1.2rem; text-align: center; flex: 1; }
+.rp-day h3 { font-size: 1rem; margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+.rp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.rp-list li { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); }
+.rp-list li:first-child { border-top: 0; }
+.rp-list li.is-paid { opacity: .75; }
+.rp-chk input { width: 20px; height: 20px; }
+.rp-what { display: grid; gap: 2px; min-width: 0; }
+.rp-what small { overflow-wrap: anywhere; }
+.rp-amt { display: grid; justify-items: end; gap: 4px; text-align: right; }
+.rp-amt b { font-variant-numeric: tabular-nums; }
+.rp-km-in { display: inline-flex; align-items: center; gap: 4px; }
+.rp-km-in input { width: 5.5em; text-align: right; padding: 6px 8px; }
+.rp-tot dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; margin: 0; }
+.rp-tot dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.rp-sel-sum { margin: 8px 0; }
+.rp-refs li { align-items: flex-start; }
+.rp-pick { display: inline-flex; margin-right: 6px; vertical-align: middle; }
+.rp-pick input { width: 20px; height: 20px; }
+.rp-refs li.rp-picked { background: rgba(242, 201, 76, .08); }
+.rp-due-pill { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #f08c00; color: #1b1b1b; font-size: 11px; font-weight: 800; }
+
+.rp-what .badge { justify-self: start; margin-top: 2px; white-space: normal; font-size: 11px; }
+.rp-km-in { white-space: nowrap; }

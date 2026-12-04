@@ -1387,6 +1387,12 @@ async function renewRefereeCode(oldEmail, oldUid, name) {
   const r = await addReferee(name, '', '', old && old.exists() ? old.data().phone || '' : '');
   const batch = writeBatch(db);
   if (oldUid) (await getDocs(query(collection(db, 'vmatches'), where('referee', '==', oldUid)))).docs.forEach(d => batch.update(d.ref, { referee: r.uid, updated: Date.now() }));
+  // rimborsi: km e pagamenti passano al nuovo accesso
+  if (oldUid) {
+    (await getDocs(query(collection(db, 'refPayments'), where('uid', '==', oldUid))).catch(() => ({ docs: [] }))).docs.forEach(d => batch.update(d.ref, { uid: r.uid }));
+    const km = await getDoc(doc(db, 'refKm', oldUid)).catch(() => null);
+    if (km && km.exists()) { batch.set(doc(db, 'refKm', r.uid), { uid: r.uid, km: km.data().km || {} }); batch.delete(km.ref); }
+  }
   batch.delete(doc(db, 'scorers', oldEmail));
   await batch.commit();
   return r;
@@ -1547,8 +1553,39 @@ function watchMyLineups(keys) {
   });
 }
 
+
+// ---------- RIMBORSI DEGLI ARBITRI ----------
+// Admin e responsabile arbitri: tutti i km e i pagamenti; l'arbitro: solo i suoi (in lettura).
+let refPayUnsub = [], refPayKey = null;
+function watchRefPay(on) {
+  const key = !on || !user ? null : canRefs() ? 'all' : (scorer && scorer.kind === 'ref') ? 'me:' + user.uid : null;
+  if (key === refPayKey) return;
+  refPayUnsub.forEach(u => u()); refPayUnsub = []; refPayKey = key;
+  Store.applyRemote('refKm', null); Store.applyRemote('refPays', null);
+  if (!key) return;
+  const kmSrc = key === 'all' ? collection(db, 'refKm') : doc(db, 'refKm', user.uid);
+  const paySrc = key === 'all' ? collection(db, 'refPayments') : query(collection(db, 'refPayments'), where('uid', '==', user.uid));
+  refPayUnsub.push(onSnapshot(kmSrc, snap => { Store.applyRemote('refKm', snap.docs ? Object.fromEntries(snap.docs.map(d => [d.id, d.data().km || {}])) : { [user.uid]: snap.exists() ? snap.data().km || {} : {} }); refresh(); }, err => { console.warn('rimborsi km', err); Store.applyRemote('refKm', {}); refresh(); }));
+  refPayUnsub.push(onSnapshot(paySrc, snap => { Store.applyRemote('refPays', snap.docs.map(d => Object.assign({ id: d.id }, d.data()))); refresh(); }, err => { console.warn('rimborsi', err); Store.applyRemote('refPays', []); refresh(); }));
+}
+const refDenied = () => Promise.reject(Object.assign(new Error('permission-denied'), { code: 'permission-denied' }));
+// rimborso km di una giornata (euro; 0 o vuoto lo toglie)
+function setRefKm(uid, date, amount) {
+  if (!canRefs()) return refDenied();
+  return setDoc(doc(db, 'refKm', uid), { uid, km: { [date]: amount > 0 ? amount : deleteField() } }, { merge: true });
+}
+function addRefPayment(p) {
+  if (!canRefs()) return refDenied();
+  return addDoc(collection(db, 'refPayments'), Object.assign({}, p, { at: Date.now(), by: user.uid }));
+}
+function deleteRefPayment(id) {
+  if (!canRefs()) return refDenied();
+  return deleteDoc(doc(db, 'refPayments', id));
+}
+
 window.Cloud = {
   watchLive,
+  watchRefPay, setRefKm, addRefPayment, deleteRefPayment,
   setRefPhone,
   closeReferto, loadRefertoDoc, saveRefertoPdf,
   watchAlbums, loadPhotos, loadPhotoFull, ensureAlbum, addPhoto, deletePhoto, setAlbumLimit, deleteAlbum,
