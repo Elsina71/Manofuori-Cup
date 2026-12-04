@@ -4553,12 +4553,13 @@
     // gare già pagate che non sono più in calendario (torneo cancellato, arbitro cambiato): restano dal pagamento
     paidM.forEach(({ p, i }, mid) => { if (!items.some(x => x.mid === mid)) items.push(Object.assign({ time: '', tour: '' }, i, { pay: p })); });
     const kmMap = (S().refKm || {})[uid] || {}, km = {}, city = refCityOf(uid);
-    // giornata per giornata: importo scritto a mano, altrimenti calcolato dalla tabella (la palestra più lontana del giorno)
+    // giornata per giornata: importo scritto a mano, altrimenti calcolato dalla tabella (somma delle trasferte del giorno)
     [...new Set(items.filter(x => x.date && !x.pay).map(x => x.date))].forEach(d => {
       const trips = [...new Set(items.filter(x => x.date === d && x.place).map(x => gymTown(x.place)))].filter(Boolean).map(tw => kmTrip(city, tw));
       if (!trips.length) return;
-      const miss = trips.find(x => x.missing), best = trips.slice().sort((a, b) => b.amount - a.amount)[0];
-      km[d] = { date: d, amount: miss ? 0 : best.amount, pay: null, auto: true, missing: miss ? miss.missing : '', txt: (miss || best).txt };
+      // più palestre nello stesso giorno: si sommano i rimborsi di tutte le trasferte (quelle senza km in tabella valgono 0 finché non si compilano)
+      const noCity = trips.find(x => x.missing === 'city');
+      km[d] = { date: d, amount: noCity ? 0 : round2(trips.reduce((s, x) => s + x.amount, 0)), pay: null, auto: true, missing: noCity ? 'city' : (trips.find(x => x.missing) || {}).missing || '', txt: trips.map(x => x.txt).filter(Boolean).join(' + ') };
     });
     Object.entries(kmMap).forEach(([d, a]) => { if (+a > 0) km[d] = { date: d, amount: +a, pay: null, manual: true, auto: false, txt: km[d] ? km[d].txt : '' }; });
     paidK.forEach(({ p, k }, d) => { km[d] = { date: d, amount: k.amount, pay: p }; });
