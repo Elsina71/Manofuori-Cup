@@ -2750,16 +2750,56 @@
         : `<details class="lv-set"><summary><h3>${head}</h3></summary>${body}</details>`;
     };
     const order = pts.map((code, i) => i).reverse();
+    // formazioni e rotazioni (mandate dal referto elettronico): schede accanto alla successione dei punti
+    const F = lv.form && lv.form.a && lv.form.b ? lv.form : null, tab = F && ['form', 'rot'].includes(ui.lvTab) ? ui.lvTab : 'pts';
     return `<div class="lv"><div class="lv-in">
       <div class="lv-top"><button class="lv-x" data-action="lv-close" aria-label="${esc(t('luBackApp'))}"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
         <div class="lv-tour">${esc(tour.name)}<small>${esc(vWhen(m) || '')}${m.place ? ' · ' + esc(m.place.split(' – ')[0]) : ''}</small></div>${badge}</div>
       <div class="lv-setno">${esc(t('luSetN', { n: setNo }))}${live ? '' : ''}</div>
       <div class="lv-board">${side('a', A)}<div class="lv-sep" aria-hidden="true">:</div>${side('b', B)}</div>
       ${sets.length ? `<div class="lv-chips">${sets.map((x, i) => { const sc = score(x), running = cur && cur.set === i + 1; return `<span class="${running ? 'now' : ''}">${esc(t('luSetN', { n: i + 1 }))} <b>${sc.a}–${sc.b}</b></span>`; }).join('')}</div>` : ''}
-      <h2 class="lv-h">${esc(t('lvSeq'))}</h2>
+      ${F ? `<div class="lv-tabs" role="tablist">${['pts', 'form', 'rot'].map(k => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-action="lv-tab" data-tab="${k}">${esc(t('lvTab_' + k))}</button>`).join('')}</div>` : ''}
+      ${tab === 'form' ? lvFormation(F, A, B, serve) : tab === 'rot' ? lvRotations(F, A, B) : `<h2 class="lv-h">${esc(t('lvSeq'))}</h2>
       ${pts.some(Boolean) ? order.map(i => ladder(pts[i], i)).join('') : `<p class="lv-empty">${esc(t(sets.length ? 'lvNoSeq' : 'lvNotStarted'))}</p>`}
-      <p class="lv-legend">${esc(t('lvLegend'))}</p>
+      <p class="lv-legend">${esc(t('lvLegend'))}</p>`}
     </div></div>`;
+  }
+  // ---------- tabellone: formazioni e rotazioni ----------
+  const lvShirt = n => (n === 100 ? '00' : n === 1000 ? '000' : String(n));
+  const lvName = (T, n) => (T.names || {})[lvShirt(n)] || '';
+  const ROMAN6 = ['I', 'II', 'III', 'IV', 'V', 'VI'];
+  // un giocatore in campo: cerchio col numero, nome, zona; K = capitano, pallone = al servizio, bianco = libero
+  function lvPlayer(T, n, i, serving) {
+    const lib = T.lib && T.lib.no === n;
+    return `<div class="lvf-p z${i + 1} ${lib ? 'lib' : ''}"><span class="lvf-z">${ROMAN6[i]}</span>
+      <span class="lvf-dot">${esc(lvShirt(n))}${T.k === n ? `<i class="lvf-k" title="${esc(t('lvCaptain'))}">K</i>` : ''}${serving && i === 0 ? `<i class="lv-ball lvf-ball" title="${esc(t('lvServe'))}"></i>` : ''}</span>
+      <span class="lvf-n">${esc(lvName(T, n))}</span></div>`;
+  }
+  function lvFormation(F, A, B, serve) {
+    const half = (T, k) => `<div class="lvf-half lvf-${k}">${T.on.map((n, i) => lvPlayer(T, n, i, F.serve === k && !F.done)).join('')}</div>`;
+    const chip = (T, n) => `<span class="lvf-chip" title="${esc(lvName(T, n))}">${esc(lvShirt(n))}</span>`;
+    const box = (T, k, name) => `<div class="lvf-box lvf-${k}"><h3>${esc(name)}</h3>
+      ${T.lib ? `<p class="lvf-row">${chip(T, T.lib.no)} <span>${esc(t('lvLibero'))}: <b>${esc(lvName(T, T.lib.no) || lvShirt(T.lib.no))}</b></span><small>${esc(t('lvLibFor', { n: lvShirt(T.lib.for) + (lvName(T, T.lib.for) ? ' ' + lvName(T, T.lib.for) : '') }))}</small></p>` : ''}
+      ${(T.libs || []).filter(n => !(T.lib && T.lib.no === n)).length ? `<p class="lvf-row">${T.libs.filter(n => !(T.lib && T.lib.no === n)).map(n => chip(T, n)).join('')}<span>${esc(t('lvLibBench'))}</span><small>${esc(T.libs.filter(n => !(T.lib && T.lib.no === n)).map(n => lvName(T, n)).filter(Boolean).join(', '))}</small></p>` : ''}
+      <p class="lvf-row">${(T.bench || []).length ? T.bench.map(n => chip(T, n)).join('') : `<span class="muted">—</span>`}<span>${esc(t('lvBench'))}</span><small>${esc((T.bench || []).map(n => lvName(T, n)).filter(Boolean).join(', '))}</small></p>
+      ${(T.subs || []).map(x => `<p class="lvf-row">${chip(T, x.i)}<i class="ti ti-arrows-exchange" aria-hidden="true"></i>${chip(T, x.o)}<span>${esc(t('lvSubIn', { i: lvName(T, x.i) || lvShirt(x.i), o: lvName(T, x.o) || lvShirt(x.o) }))}</span><small>${esc(x.s ? t('lvSubAt', { s: x.s.replace('-', '–') }) : '')}</small></p>`).join('')}
+      <p class="lvf-meta">${esc(t('lvCounts', { to: T.to || 0, tm: T.toMax || 2, sb: T.sb || 0, sm: T.sbMax || 6 }))}</p></div>`;
+    return `<h2 class="lv-h">${esc(t(F.done ? 'lvFormLast' : 'lvFormNow'))} <small>${esc(t('luSetN', { n: F.set }))}</small></h2>
+      <div class="lvf-court" role="img" aria-label="${esc(t('lvTab_form'))}">${half(F.a, 'a')}${half(F.b, 'b')}<span class="lvf-net" aria-hidden="true"></span></div>
+      <p class="lvf-legend"><span><i class="lv-ball lvf-ball" aria-hidden="true"></i> ${esc(t('lvServe'))}</span><span><i class="lvf-k">K</i> ${esc(t('lvCaptain'))}</span><span><i class="lvf-libdot" aria-hidden="true"></i> ${esc(t('lvLibero'))}</span><span>${esc(t('lvZones'))}</span></p>
+      <div class="lvf-boxes">${box(F.a, 'a', A)}${box(F.b, 'b', B)}</div>`;
+  }
+  function lvRotations(F, A, B) {
+    // ogni rotazione vista con la rete in alto: davanti IV III II, dietro V VI I (in I chi batte)
+    const grid = (T, k) => [3, 2, 1, 4, 5, 0].map(p => { const n = (T.occ || T.on)[(p + k) % 6]; return `<span class="${p === 0 ? 'srv' : ''}" title="${esc(ROMAN6[p] + ' · ' + (lvName(T, n) || lvShirt(n)))}">${esc(lvShirt(n))}</span>`; }).join('');
+    const team = (T, key, name) => `<section class="lvr-team lvf-${key}"><h3>${esc(name)}</h3><div class="lvr-grid">${(T.st || []).map(({ w, l }, k) => {
+      const now = !F.done && T.rot === k, srv = (T.occ || T.on)[k % 6], pc = w + l ? Math.round(100 * w / (w + l)) : 0;
+      return `<div class="lvr ${now ? 'now' : ''}"><div class="lvr-t">${esc(t('lvRotN', { n: k + 1 }))}${now ? ` <b>${esc(t('lvRotNow'))}</b>` : ''}</div>
+        <div class="lvr-mini" aria-hidden="true"><em>${esc(t('lvNet'))}</em>${grid(T, k)}</div>
+        <div class="lvr-s"><span class="w">+${w}</span> / <span class="l">−${l}</span></div><div class="lvr-bar"><i style="width:${pc}%"></i></div>
+        <div class="lvr-who">${esc(t('lvRotServer', { n: lvShirt(srv) }))}<small>${esc(lvName(T, srv))}</small></div></div>`; }).join('')}</div></section>`;
+    return `<h2 class="lv-h">${esc(t('lvRotTitle'))} <small>${esc(t('luSetN', { n: F.set }))}</small></h2>
+      ${team(F.a, 'a', A)}${team(F.b, 'b', B)}<p class="lv-legend">${esc(t('lvRotLegend'))}</p>`;
   }
   function vtCard(tour, inEvent) {
     const ms = vtMatches(tour.id), done = ms.filter(m => m.status === 'done').length, pct = ms.length ? Math.round(done * 100 / ms.length) : 0;
@@ -5332,6 +5372,7 @@
       window.Cloud.deleteAlbum(a.id).then(() => { ui.album = null; ui.flash = { text: t('phAlbumDeleted') }; location.hash = '#/foto'; }).catch(e => warn('regError', { code: e.code || e.message }));
     },
     'lv-open': el => { location.hash = '#/live/' + encodeURIComponent(el.dataset.id); },
+    'lv-tab': el => { ui.lvTab = el.dataset.tab; render(); },
     'lv-close': () => { if (history.length > 1) history.back(); else location.hash = '#/'; },
     'lu-open': el => {
       const m = vmById(el.dataset.id);
@@ -5507,7 +5548,7 @@
   // Azioni consentite a tutti; le altre solo agli amministratori.
   // scheda della formazione del capitano: le azioni controllano da sole chi è il capitano (luMine)
   const LU_ACTIONS = new Set(['ph-del', 'lu-open', 'lu-close', 'lu-sel', 'lu-pick', 'lu-hand', 'lu-handok', 'lu-clear', 'lu-next', 'lu-back', 'lu-sign-clear', 'lu-confirm']);
-  const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'verify-check', 'verify-resend']);
+  const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'lv-tab', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'verify-check', 'verify-resend']);
   // admin tornei: solo le azioni dei tornei (categorie, giocatori, iscrizioni, tabelloni, referti, refertisti)
   const TOUR_ACTIONS = new Set(['vm-close', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
   const TOUR_FORMS = new Set(['ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);

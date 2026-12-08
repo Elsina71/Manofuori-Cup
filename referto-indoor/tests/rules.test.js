@@ -278,3 +278,12 @@ test('numeri di maglia 0, 00 e 000: tre giocatori diversi', () => {
   const st = R.replay(match([start('A', 'A', { A: L, B: LB }), sub('A', 100, 7)]));
   assert.deepEqual(R.courtOf(st.cur, 'A'), [0, 7, 1000, 4, 5, 6]);
 });
+
+test('punti per rotazione: chi vince l\'azione la segna nella sua rotazione, il cambio palla fa ruotare', () => {
+  // A serve: A (rot 0 A, rot 0 B), B cambio palla (B ruota), B, A cambio palla (A ruota), A
+  const st = R.replay(match([start('A', 'A'), ...pts('ABBAA')]));
+  const s = R.rotStats(st.cur);
+  assert.deepEqual(s.A.map(x => [x.w, x.l]), [[2, 2], [1, 0], [0, 0], [0, 0], [0, 0], [0, 0]]);
+  assert.deepEqual(s.B.map(x => [x.w, x.l]), [[1, 1], [1, 2], [0, 0], [0, 0], [0, 0], [0, 0]]);
+  assert.equal(st.cur.rot.A[0], 1); assert.equal(st.cur.rot.B[0], 1);
+});

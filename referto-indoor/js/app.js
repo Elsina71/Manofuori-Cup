@@ -1117,6 +1117,36 @@
       tos.filter(x => x.n >= (set.rallies || []).length).forEach(x => { out += x.t; });
       return out;
     }
+    // Formazioni per il tabellone pubblico: numeri e nomi di chi è in campo (posizioni I–VI), libero, capitano,
+    // panchina, sostituzioni, time-out e punti fatti/subiti in ogni rotazione.
+    function formOf(m, st) {
+      const set = [...st.sets].reverse().find(x => x.lineup && x.rot);
+      if (!set) return null;
+      const stats = R.rotStats(set), done = !!set.winner, S = R.settingsOf(m);
+      const side = tm => {
+        const vis = R.visibleCourt(set, tm), lib = set.libero && set.libero[tm];
+        const on = new Set(set.occ[tm].map(Number).concat(lib ? [+lib.no] : []));
+        const names = {};
+        roster(m, tm).forEach(p => { if (p.name) names[sh(p.no)] = String(p.name).slice(0, 40); });
+        const cap = roster(m, tm).find(p => p.captain);
+        return {
+          on: vis.map(Number),                                   // posizione I, II, … VI
+          rot: set.rot[tm][0],                                   // rotazione attuale (0 = formazione iniziale)
+          lineup: set.lineup[tm].map(Number),                    // formazione iniziale (colonne 0–5)
+          occ: set.occ[tm].map(Number),                          // chi occupa ogni colonna adesso
+          lib: lib ? { no: +lib.no, for: +set.occ[tm][lib.col] } : null,
+          libs: liberi(m, tm),
+          k: cap ? +cap.no : null,
+          bench: playable(m, tm).filter(n => !on.has(n)).sort((a, b) => a - b),
+          subs: set.subs[tm].map(x => ({ o: +x.out, i: +x.in, s: x.score ? `${x.score.A}-${x.score.B}` : '' })),
+          to: set.timeouts[tm].length, toMax: S.timeoutsPerSet,
+          sb: set.regSubs[tm], sbMax: S.subsPerSet,
+          st: stats[tm].map(x => ({ w: x.w, l: x.l })),
+          names
+        };
+      };
+      return { set: set.index + 1, done, serve: done ? null : set.serving.toLowerCase(), a: side('A'), b: side('B') };
+    }
     // Dati pubblici (punteggio in diretta) e completi (referto) per l'app del torneo
     function data(m) {
       const st = stateOf(m);
@@ -1132,8 +1162,10 @@
           serving: c ? c.serving.toLowerCase() : null,
           winner: st.winner ? st.winner.toLowerCase() : null,
           outcome: st.forfeit ? { type: 'forfeit', team: st.forfeit.team.toLowerCase() } : null,
-          // successione dei punti di ogni set (pubblica, senza nomi): a/b = punto, A/B = time-out di quella squadra
-          pts: st.sets.map(seq)
+          // successione dei punti di ogni set: a/b = punto, A/B = time-out di quella squadra
+          pts: st.sets.map(seq),
+          // formazioni in campo e punti per rotazione del set in corso (o dell'ultimo giocato), per il tabellone
+          form: formOf(m, st)
         },
         ref: { json: JSON.stringify(copy), closedAt: m.closedAt || null }
       };

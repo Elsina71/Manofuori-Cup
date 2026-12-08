@@ -69,6 +69,18 @@
     return set.rot[team].map(c => (lib && lib.col === c ? lib.no : set.occ[team][c]));
   }
 
+  // punti fatti (w) e subiti (l) in ogni rotazione del set, per squadra: indice 0 = formazione iniziale (in I la colonna 0),
+  // poi una rotazione ogni volta che la squadra conquista il servizio. La rotazione attuale è set.rot[team][0].
+  function rotStats(set) {
+    const out = { A: [0, 1, 2, 3, 4, 5].map(() => ({ w: 0, l: 0 })), B: [0, 1, 2, 3, 4, 5].map(() => ({ w: 0, l: 0 })) }, rc = { A: 0, B: 0 };
+    (set.rallies || []).forEach(r => {
+      const W = r.winner, L = W === 'A' ? 'B' : 'A';
+      out[W][rc[W] % 6].w++; out[L][rc[L] % 6].l++;
+      if (r.sideOut) rc[W]++;
+    });
+    return out;
+  }
+
   // ---------- libero ----------
   // Il libero sostituisce un giocatore di seconda linea (posti I, V, VI), non può servire
   // e quando la rotazione lo porterebbe in prima linea (posto IV) esce: rientra il giocatore sostituito.
@@ -452,7 +464,7 @@
   const api = {
     shirt, parseShirt,
     DEFAULT_SETTINGS, SANCTIONS, ROMAN, replay, nextSetDefaults, servingFromChoice, subOptions,
-    other, settingsOf, minWomenOf, midSwitchOf, setsToWin, targetOf, isDeciding, needsToss, courtOf, visibleCourt, positionOf, onCourt, BACK_ROW
+    other, rotStats, settingsOf, minWomenOf, midSwitchOf, setsToWin, targetOf, isDeciding, needsToss, courtOf, visibleCourt, positionOf, onCourt, BACK_ROW
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Rules = api;
