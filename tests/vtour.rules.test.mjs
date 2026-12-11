@@ -246,6 +246,13 @@ await t('tabella km con troppe città: no', assertFails(setDoc(doc(boss, 'data',
 await t('l\'arbitro non modifica la tabella km', assertFails(setDoc(doc(ref1, 'data', 'kmTable'), KMT)));
 await t('utente normale non modifica la tabella km', assertFails(setDoc(doc(user, 'data', 'kmTable'), KMT)));
 await t('l\'arbitro legge la tabella km', assertSucceeds(getDoc(doc(ref1, 'data', 'kmTable'))));
+await t('responsabile arbitri salva le tariffe gare', assertSucceeds(setDoc(doc(boss, 'data', 'refFees'), { fee1: 22, fee2: 16.5, updated: 1 })));
+await t('admin tornei salva le tariffe gare', assertSucceeds(setDoc(doc(org, 'data', 'refFees'), { fee1: 20, fee2: 15, updated: 1 })));
+await t('tariffe gare con campi in più: no', assertFails(setDoc(doc(boss, 'data', 'refFees'), { fee1: 20, fee2: 15, updated: 1, x: 1 })));
+await t('tariffe gare negative: no', assertFails(setDoc(doc(boss, 'data', 'refFees'), { fee1: -1, fee2: 15, updated: 1 })));
+await t('l\'arbitro non cambia le tariffe gare', assertFails(setDoc(doc(ref1, 'data', 'refFees'), { fee1: 99, fee2: 99, updated: 1 })));
+await t('utente normale non cambia le tariffe gare', assertFails(setDoc(doc(user, 'data', 'refFees'), { fee1: 99, fee2: 99, updated: 1 })));
+await t('l\'arbitro legge le tariffe gare', assertSucceeds(getDoc(doc(ref1, 'data', 'refFees'))));
 console.log(`\n${ok} ok, ${ko} falliti`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

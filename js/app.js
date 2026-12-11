@@ -100,7 +100,7 @@
       if (window.Cloud.watchMyLineups) window.Cloud.watchMyLineups(luWatchIds());
       if (window.Cloud.watchEditorial) window.Cloud.watchEditorial(!r[0] || r[0] === 'a');
       if (window.Cloud.watchAlbums) window.Cloud.watchAlbums(r[0] === 'foto' || r[0] === 'vt');
-      if (window.Cloud.watchRefPay) window.Cloud.watchRefPay(((r[0] === 'arbitri' || r[0] === 'tabella-km') && refBoss()) || (r[0] === 'mine' && isRef()));
+      if (window.Cloud.watchRefPay) window.Cloud.watchRefPay(((r[0] === 'arbitri' || r[0] === 'tabella-km' || r[0] === 'settings') && refBoss()) || (r[0] === 'mine' && isRef()));
       if (r[0] !== 'tabella-km') { ui.kmDraft = null; ui.kmMsgs = null; ui.kmAllMsg = ''; }
       if (r[0] !== 'foto') ui.lb = null;
       window.Cloud.watchReferti(r[0] === 'vt' && vtById(r[1]) && r[2] === 'referti' ? r[1] : null);
@@ -4426,7 +4426,7 @@
       <details class="card sub-form" data-keep="rc-done" ${keepOpen('rc-done', false)}><summary><i class="ti ti-flag-check" aria-hidden="true"></i> ${esc(t('refSecDone'))} <small class="muted">(${done.length})</small></summary>
         ${done.map(card).join('') || `<p class="muted">${esc(t('refSecDoneNone'))}</p>`}</details>
       <h2 class="section-title"><i class="ti ti-cash" aria-hidden="true"></i> ${esc(t(boss ? 'rmbTitle' : 'rpMine'))}</h2>
-      ${boss ? `<p class="muted">${esc(t('rmbIntro'))}</p>` : ''}
+      ${boss ? `<p class="muted">${esc(t('rmbIntro', { a: euroIt(rpFees().f1), b: euroIt(rpFees().f2) }))}</p>` : ''}
       ${rpBody(boss ? uid : myUid(), sc.name || '', boss, sc.city || '')}`;
   }
 
@@ -4547,10 +4547,11 @@
 
   // ====================================================================
   // RIMBORSI DEGLI ARBITRI
-  // Compenso: 1 gara nel giorno e nella palestra = 20 €; 2 o più gare nello stesso giorno e nella stessa palestra = 15 € ciascuna.
+  // Compenso (tariffe in Impostazioni > Rimborsi arbitri, predefinite 20 € e 15 €): 1 gara nel giorno in quella palestra = fee1;
+  // 2 o più gare nello stesso giorno nella stessa palestra = fee2 ciascuna. Più palestre nello stesso giorno: ogni palestra si conta a sé.
   // Rimborso km: un importo in euro per giornata, scritto a mano. Gestiscono admin e responsabile arbitri; l'arbitro vede i suoi.
   // ====================================================================
-  const RP_FEE1 = 20, RP_FEE2 = 15, RP_METHODS = ['bonifico', 'contanti'];
+  const RP_FEE1 = 20, RP_FEE2 = 15, rpFees = () => { const d = S().refFees || {}; return { f1: typeof d.fee1 === 'number' ? d.fee1 : RP_FEE1, f2: typeof d.fee2 === 'number' ? d.fee2 : RP_FEE2 }; }, RP_METHODS = ['bonifico', 'contanti'];
   const eur = v => `${euroIt(v)} €`;
   const gN = n => `${n} ${n === 1 ? 'gara' : 'gare'}`;
   const ymNow = () => todayStr().slice(0, 7);
@@ -4584,11 +4585,11 @@
     const paidM = new Map(), paidK = new Map();
     pays.forEach(p => { (p.items || []).forEach(i => paidM.set(i.mid, { p, i })); (p.km || []).forEach(k => paidK.set(k.date, { p, k })); });
     const played = (S().vmatches || []).filter(m => m.referee === uid && !m.refDeclinedAt && m.home && m.away && vtById(m.tid) && (m.status === 'done' || (m.date && m.date < today)));
-    const grp = {}; played.forEach(m => { const k = (m.date || '') + '|' + (m.place || ''); grp[k] = (grp[k] || 0) + 1; });
+    const FE = rpFees(), grp = {}; played.forEach(m => { const k = (m.date || '') + '|' + (m.place || ''); grp[k] = (grp[k] || 0) + 1; });
     const items = played.map(m => {
       const tour = vtById(m.tid), pd = paidM.get(m.id);
       return { mid: m.id, date: m.date || '', time: m.time || '', place: m.place || '', label: `${vTeamName(tour, m.home)} – ${vTeamName(tour, m.away)}`, tour: `${vtShortName(tour)} · ${tour.level}`,
-        fee: pd ? pd.i.fee : grp[(m.date || '') + '|' + (m.place || '')] > 1 ? RP_FEE2 : RP_FEE1, pay: pd ? pd.p : null };
+        fee: pd ? pd.i.fee : grp[(m.date || '') + '|' + (m.place || '')] > 1 ? FE.f2 : FE.f1, pay: pd ? pd.p : null };
     });
     // gare già pagate che non sono più in calendario (torneo cancellato, arbitro cambiato): restano dal pagamento
     paidM.forEach(({ p, i }, mid) => { if (!items.some(x => x.mid === mid)) items.push(Object.assign({ time: '', tour: '' }, i, { pay: p })); });
@@ -5116,7 +5117,13 @@
       ${tourAdmin() ? `<div class="card"><h2><i class="ti ti-stairs-up" aria-hidden="true"></i> ${esc(t('tmLevelsTitle'))}</h2>
         <p class="muted small">${esc(teamLevels().join(' · '))}</p><a class="btn primary" href="#/livelli">${esc(t('levelsOpen'))} →</a></div>` : ''}
       ${refBoss() ? `<div class="card"><h2><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('kmSetTitle'))}</h2>
-        <p class="muted small">${esc(t('kmSetIntro'))}</p><a class="btn primary" href="#/tabella-km">${esc(t('kmTitle'))} →</a></div>` : ''}
+        <h3>${esc(t('feeTitle'))}</h3><p class="muted small">${esc(t('feeIntro'))}</p>
+        ${S().refFees ? `<form class="fee-form" data-form="ref-fees" autocomplete="off">
+          <label><span>${esc(t('fee1Lbl'))}</span><span class="fee-in"><input name="fee1" type="text" inputmode="decimal" value="${esc(euroIt(rpFees().f1))}" required> €</span></label>
+          <label><span>${esc(t('fee2Lbl'))}</span><span class="fee-in"><input name="fee2" type="text" inputmode="decimal" value="${esc(euroIt(rpFees().f2))}" required> €</span></label>
+          <button class="btn primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> ${esc(t('feeSave'))}</button></form>` : `<p class="muted">${esc(t('loading'))}</p>`}
+        <p class="note small">${esc(t('feeEx', { a: euroIt(rpFees().f1), b: euroIt(rpFees().f2) }))}</p>
+        <h3>${esc(t('kmTitle'))}</h3><p class="muted small">${esc(t('kmSetIntro'))}</p><a class="btn primary" href="#/tabella-km">${esc(t('kmTitle'))} →</a></div>` : ''}
       ${admin() ? signCard() : ''}
       ${tourAdmin() ? scorersCard() : ''}
       ${designCard()}
@@ -5461,6 +5468,13 @@
       if (f.dataset.scope === 'home') S().noticeUntil = f.until ? f.until.value : '';
       setNotice(f.dataset.scope, f.text.value.trim());
     },
+    'ref-fees': f => {
+      const a = kmNum(f.fee1.value), b = kmNum(f.fee2.value);
+      if (isNaN(a) || isNaN(b) || a > 1000 || b > 1000) return warn('feeBad');
+      const btn = f.querySelector('button.primary'); if (btn) btn.disabled = true;
+      window.Cloud.saveRefFees(round2(a), round2(b)).then(() => { ui.flash = { text: t('feeSaved', { a: euroIt(round2(a)), b: euroIt(round2(b)) }) }; render(); })
+        .catch(e => { if (btn) btn.disabled = false; vErr(e); });
+    },
     'km-table': f => {
       const D = kmRead(f), seen = new Set(), rows = [];
       for (const r of D.rows) {
@@ -5591,7 +5605,7 @@
     if (!f) return;
     e.preventDefault();
     const fn = forms[f.dataset.form];
-    if (fn && (admin() || (tourAdmin() && TOUR_FORMS.has(f.dataset.form)) || (cashier() && CASH_FORMS.has(f.dataset.form)) || PUBLIC_FORMS.has(f.dataset.form) || (scorer() && SCORER_FORMS.has(f.dataset.form)) || (member() && MEMBER_FORMS.has(f.dataset.form)) || (teamCap() && f.dataset.form === 'team-save') || (refBoss() && (f.dataset.form === 'ref-add' || f.dataset.form === 'rp-pay' || f.dataset.form === 'km-table')) || (isRef() && f.dataset.form === 'tm-nums'))) fn(f);
+    if (fn && (admin() || (tourAdmin() && TOUR_FORMS.has(f.dataset.form)) || (cashier() && CASH_FORMS.has(f.dataset.form)) || PUBLIC_FORMS.has(f.dataset.form) || (scorer() && SCORER_FORMS.has(f.dataset.form)) || (member() && MEMBER_FORMS.has(f.dataset.form)) || (teamCap() && f.dataset.form === 'team-save') || (refBoss() && (f.dataset.form === 'ref-add' || f.dataset.form === 'rp-pay' || f.dataset.form === 'km-table' || f.dataset.form === 'ref-fees')) || (isRef() && f.dataset.form === 'tm-nums'))) fn(f);
     submitMode = 'save';
   });
 

@@ -2193,3 +2193,10 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
   .lvf-boxes { grid-template-columns: 1fr; }
   .lvr-grid { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* Tariffe gare degli arbitri (Impostazioni) */
+.fee-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(15em, 1fr)); gap: 12px 16px; align-items: end; margin: 10px 0; }
+.fee-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: .9rem; }
+.fee-in { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.fee-in input { width: 7em; text-align: right; }
+.fee-form .btn { justify-self: start; }

@@ -57,6 +57,10 @@ service cloud.firestore {
       allow write: if (isAdmin() && docId in ['settings', 'tour', 'editorial1', 'editorial2'])
         || (isTourAdmin() && docId == 'tour')
         // tabella dei rimborsi km degli arbitri (città, km, tariffa): admin e responsabile arbitri
+        // tariffe delle gare degli arbitri (1 gara nella palestra nel giorno; 2 o più gare: ciascuna)
+        || (isRefBoss() && docId == 'refFees' && request.resource.data.keys().hasOnly(['fee1', 'fee2', 'updated'])
+          && (request.resource.data.fee1 is int || request.resource.data.fee1 is float) && request.resource.data.fee1 >= 0 && request.resource.data.fee1 <= 1000
+          && (request.resource.data.fee2 is int || request.resource.data.fee2 is float) && request.resource.data.fee2 >= 0 && request.resource.data.fee2 <= 1000)
         || (isRefBoss() && docId == 'kmTable' && request.resource.data.keys().hasOnly(['rate', 'rows', 'updated', 'cities', 'towns'])
       && (!('cities' in request.resource.data) || (request.resource.data.cities is list && request.resource.data.cities.size() <= 200))
       && (!('towns' in request.resource.data) || (request.resource.data.towns is list && request.resource.data.towns.size() <= 200))
