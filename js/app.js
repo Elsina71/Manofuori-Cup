@@ -285,7 +285,8 @@
     a = a || {};
     if (admin() && ui.editEditorial === i) return editorialForm(i, a);
     if (edEmpty(a)) {
-      return admin() ? `<button class="editorial-add" data-action="editorial-edit" data-idx="${i}"><i class="ti ti-article" aria-hidden="true"></i> ${esc(t('edAdd', { n: i + 1 }))}</button>` : '';
+      // finché l'articolo non è arrivato dal database non si propone "Aggiungi": si rischierebbe di sovrascriverlo
+      return admin() && (S().editorialLoaded || [])[i] ? `<button class="editorial-add" data-action="editorial-edit" data-idx="${i}"><i class="ti ti-article" aria-hidden="true"></i> ${esc(t('edAdd', { n: i + 1 }))}</button>` : '';
     }
     const photo = safePhoto(a.photo);
     return `<article class="card editorial-card">
