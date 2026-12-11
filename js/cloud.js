@@ -75,13 +75,39 @@ onSnapshot(doc(db, 'data', 'tour'), snap => {
 // Spazi editoriali della prima pagina: data/editorial1 e data/editorial2 (foto, titolo, testo).
 // Si scaricano solo quando servono (prima pagina e pagina dell'articolo): hanno le foto, sono i documenti più pesanti.
 let edUnsubs = null;
+// Riserva: se la copia locale del browser non consegna gli articoli entro pochi secondi
+// (cache bloccata da un'altra scheda o rovinata), li si legge direttamente dal server (lettura pubblica).
+const restVal = v => v == null ? null : 'stringValue' in v ? v.stringValue : 'integerValue' in v ? Number(v.integerValue)
+  : 'doubleValue' in v ? v.doubleValue : 'booleanValue' in v ? v.booleanValue : null;
+async function editorialRest(i) {
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/data/editorial${i + 1}`;
+    const r = await fetch(url);
+    if ((Store.state.editorialLoaded || [])[i]) return;
+    let data = null;
+    if (r.ok) {
+      const f = (await r.json()).fields || {};
+      data = {};
+      Object.keys(f).forEach(k => { data[k] = restVal(f[k]); });
+    } else if (r.status !== 404) return;
+    if ((Store.state.editorialLoaded || [])[i]) return;
+    Store.applyRemote('editorial', { i, data });
+    Store.applyRemote('editorial-loaded', i);
+    refresh();
+  } catch (e) { console.warn('editorial', e); }
+}
+
 function watchEditorial(on) {
   if (on && !edUnsubs) {
     edUnsubs = ['editorial1', 'editorial2'].map((id, i) => onSnapshot(doc(db, 'data', id), snap => {
+      // una copia vuota presa dalla sola cache locale non basta a dire che l'articolo non c'è
+      if (!snap.exists() && snap.metadata.fromCache) return;
       Store.applyRemote('editorial', { i, data: snap.exists() ? snap.data() : null });
       Store.applyRemote('editorial-loaded', i);
       refresh();
-    }, onError));
+    }, err => { onError(err); editorialRest(i); }));
+    setTimeout(() => [0, 1].forEach(i => { if (!(Store.state.editorialLoaded || [])[i]) editorialRest(i); }), 4000);
   }
 }
 
