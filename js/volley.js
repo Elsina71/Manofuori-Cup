@@ -252,6 +252,33 @@ const Volley = (() => {
     return out;
   }
 
-  return { setOk, checkSets, tally, played, roundRobin, standings, seedOrder, bracketSize, crossSeed, tieState, tieWinner, bracket, roundMatches, playoffKey, groupKey, ratio, avoidSameGroup };
+  // Classifica generale a fine torneo. rows: righe dei gironi ({id,pos,pts,w,qs,qp}); brs: turni di ogni tabellone
+  // (risultato di bracket(), nell'ordine Gold, Silver). Nel tabellone: 1° e 2° dalla finale, 3° e 4° dalla finale 3°/4°,
+  // poi le eliminate turno per turno; a pari turno, e per chi non va ai playoff, decide il girone
+  // (posizione, punti, gare vinte, quoziente set, quoziente punti). done = false se un tabellone non è finito.
+  const desc = (p, q) => (p === q ? 0 : p > q ? -1 : 1);
+  const cmpRow = (x, y) => (x.pos - y.pos) || desc(x.pts, y.pts) || desc(x.w, y.w) || desc(x.qs, y.qs) || desc(x.qp, y.qp);
+  function finalRanking(rows, brs) {
+    const by = {};
+    rows.forEach(r => { by[r.id] = r; });
+    const sortG = ids => ids.slice().sort((a, b) => cmpRow(by[a] || {}, by[b] || {}));
+    const lose = tt => (tt && tt.a && tt.b && tt.winner ? (tt.winner === tt.a ? tt.b : tt.a) : null);
+    const list = [], seen = new Set();
+    let done = true;
+    const push = (ids, stage) => ids.forEach(id => { if (id && !seen.has(id)) { seen.add(id); list.push({ id, stage }); } });
+    brs.forEach((rounds, bi) => {
+      if (!rounds.length) return;
+      const fin = rounds[rounds.length - 1], ft = fin.ties[0];
+      if (!ft || !ft.winner || (fin.third && !fin.third.winner)) { done = false; return; }
+      push([ft.winner], bi + ':win'); push([lose(ft)], bi + ':final');
+      let r = rounds.length - 2;
+      if (fin.third) { push([fin.third.winner], bi + ':third'); push([lose(fin.third)], bi + ':fourth'); r--; }
+      for (; r >= 0; r--) push(sortG(rounds[r].ties.map(lose).filter(Boolean)), bi + ':' + rounds[r].name);
+    });
+    push(sortG(rows.map(r => r.id)), 'group');
+    return { done, list: list.map((x, i) => Object.assign(x, { place: i + 1 })) };
+  }
+
+  return { setOk, checkSets, tally, played, roundRobin, standings, seedOrder, bracketSize, crossSeed, tieState, tieWinner, bracket, roundMatches, playoffKey, groupKey, ratio, avoidSameGroup, finalRanking };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Volley;

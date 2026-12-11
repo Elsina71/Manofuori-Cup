@@ -183,3 +183,25 @@ test('playoff con 2 gironi: le seconde incrociano le prime dell\'altro girone', 
   // girone unico (Master): 1-4 e 2-3, nessuno scambio possibile
   assert.deepEqual(V.avoidSameGroup(['x1', 'x2', 'x3', 'x4'], () => 'A'), ['x1', 'x2', 'x3', 'x4']);
 });
+
+test('classifica generale: podio dal tabellone, eliminate per turno, poi le non qualificate', () => {
+  const row = (id, pos, pts, qs) => ({ id, pos, pts, w: pts / 3, qs, qp: 1 });
+  const rows = [row('A1', 1, 9, 3), row('A2', 2, 6, 2), row('A3', 3, 3, 1), row('A4', 4, 0, 0),
+    row('B1', 1, 9, 9), row('B2', 2, 6, 1), row('B3', 3, 3, 2), row('B4', 4, 0, 0)];
+  const br = { id: 'gold', seeds: ['A1', 'B1', 'B2', 'A2', 'X1', 'X2', 'X3', 'X4'].slice(0, 4), rounds: [{ mode: '3', legs: 1 }, { mode: '3' }] };
+  const win = (m, w) => Object.assign({}, m, { status: 'done', sets: m.home === w ? [[25, 10], [25, 10], [25, 10]] : [[10, 25], [10, 25], [10, 25]] });
+  let ms = [];
+  // semifinali: A1-A2 vince A2, B1-B2 vince B1
+  ms = V.roundMatches(br, V.bracket(br, ms), 0).map(m => win(m, [m.home, m.away].includes('A1') ? 'A2' : 'B1'));
+  let rk = V.finalRanking(rows, [V.bracket(br, ms)]);
+  assert.equal(rk.done, false);   // finale non ancora giocata
+  // finale (vince B1) e finale 3°/4° (vince A1)
+  ms = ms.concat(V.roundMatches(br, V.bracket(br, ms), 1).map(m => win(m, [m.home, m.away].includes('B1') ? 'B1' : 'A1')));
+  rk = V.finalRanking(rows, [V.bracket(br, ms)]);
+  assert.equal(rk.done, true);
+  assert.deepEqual(rk.list.map(x => x.id), ['B1', 'A2', 'A1', 'B2', 'B3', 'A3', 'A4', 'B4']);
+  assert.deepEqual(rk.list.slice(0, 4).map(x => x.stage), ['0:win', '0:final', '0:third', '0:fourth']);
+  assert.equal(rk.list[7].place, 8);
+  // senza playoff: si mettono insieme i gironi (posizione, poi punti e quozienti)
+  assert.deepEqual(V.finalRanking(rows, []).list.map(x => x.id), ['B1', 'A1', 'A2', 'B2', 'B3', 'A3', 'A4', 'B4']);
+});

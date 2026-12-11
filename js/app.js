@@ -3173,9 +3173,51 @@
     return `${pick}${blocks}`;
   }
 
+  // Classifica: due viste, "Gironi" e "Generale" (classifica finale di tutto il torneo).
+  function vtGeneral(tour, groups) {
+    const rows = [];
+    groups.forEach(g => vStandings(tour, g.id).forEach(r => rows.push(Object.assign({ group: g.id }, r))));
+    const gms = vtMatches(tour.id).filter(m => m.stage === 'g');
+    const groupsDone = gms.length > 0 && gms.every(m => m.status === 'done');
+    const order = { gold: 0, main: 1, silver: 2 };
+    const brs = tour.playoff ? (tour.brackets || []).slice().sort((a, b) => (order[a.id] ?? 3) - (order[b.id] ?? 3)) : [];
+    const pms = vtMatches(tour.id).filter(m => m.stage === 'p').map(vEngine);
+    const res = VL.finalRanking(rows, brs.map(br => VL.bracket(br, pms)));
+    const done = groupsDone && res.done && (!tour.playoff || brs.length > 0);
+    return { done, res, rows, brs };
+  }
+  function vtGeneralCard(tour, gen) {
+    if (!gen.done) return `<div class="empty">${esc(t('vtGenWait'))}</div>`;
+    const byId = {};
+    gen.rows.forEach(r => { byId[r.id] = r; });
+    const brName = i => (gen.brs.length > 1 ? (BRACKET_NAMES[gen.brs[i].id] || gen.brs[i].name || '') + ' · ' : '');
+    const stage = x => {
+      if (x.stage === 'group') { const r = byId[x.id] || {}; return t('vtGenGroup', { g: r.group, n: r.pos }); }
+      const [bi, k] = x.stage.split(':');
+      const b = brName(+bi);
+      if (k === 'win' || k === 'final') return b + t(k === 'win' ? 'vtGenWinF' : 'vtGenLoseF');
+      if (k === 'third' || k === 'fourth') return b + t(k === 'third' ? 'vtGenWin3' : 'vtGenLose3');
+      return b + t('vtGenOut', { r: t('vtRound_' + (k.startsWith('r') ? 'n' : k), { n: k.slice(1) }).toLowerCase() });
+    };
+    return `<div class="card"><h2><i class="ti ti-trophy" aria-hidden="true"></i> ${esc(t('vtGenTitle'))}</h2><div class="table-wrap"><table class="table vt-table vt-general">
+      <thead><tr><th class="num">#</th><th>${esc(t('vtTeam'))}</th><th>${esc(t('vtGenStage'))}</th></tr></thead>
+      <tbody>${gen.res.list.map(x => `<tr class="${x.place <= 3 ? 'gen-p' + x.place : ''}"><td class="num">${x.place <= 3 ? ['🥇', '🥈', '🥉'][x.place - 1] : x.place}</td>
+        <td><strong>${esc(vTeamName(tour, x.id))}</strong></td><td class="muted">${esc(stage(x))}</td></tr>`).join('')}</tbody>
+    </table></div><p class="muted small">${esc(t(tour.playoff ? 'vtGenRule' : 'vtGenRuleNoPo'))}</p></div>`;
+  }
+
   function vtStandingsTab(tour) {
     const groups = (tour.groups || []).filter(g => g.teams.length);
     if (!groups.length) return `<div class="empty">${esc(t('vtNoTeamsYet'))}</div>`;
+    const gen = vtGeneral(tour, groups);
+    const pick = (ui.vtSt || {})[tour.id];
+    const sub = pick === 'gen' || pick === 'groups' ? pick : gen.done ? 'gen' : 'groups';
+    const seg = `<div class="segmented vt-st-seg" role="group" aria-label="${esc(t('vtTab_standings'))}">${['groups', 'gen'].map(k => `<button type="button" data-action="vt-st" data-id="${tour.id}" data-k="${k}" aria-pressed="${sub === k}">${esc(t('vtSt_tab_' + k))}</button>`).join('')}</div>`;
+    if (sub === 'gen') return seg + vtGeneralCard(tour, gen);
+    return seg + vtGroupStandings(tour, groups);
+  }
+
+  function vtGroupStandings(tour, groups) {
     const qual = tour.playoff ? (tour.po || {}) : {};
     return groups.map(g => {
       const st = vStandings(tour, g.id);
@@ -3344,6 +3386,7 @@
     },
     'vt-reopen': el => window.Cloud.saveVTour(el.dataset.id, { status: 'live' }).then(() => { ui.flash = { text: t('vtReopened') }; render(); }).catch(vErr),
     'vt-group': el => { ui.vtGroup = el.dataset.g; render(); },
+    'vt-st': el => { ui.vtSt = Object.assign({}, ui.vtSt, { [el.dataset.id]: el.dataset.k }); render(); },
     'vt-draw': el => {
       // sorteggio: le squadre selezionate (o tutte quelle del livello) distribuite a caso nei gironi
       const f = el.closest('form'), sels = [...f.querySelectorAll('select[name^="g_"]')];
@@ -5562,7 +5605,7 @@
   // Azioni consentite a tutti; le altre solo agli amministratori.
   // scheda della formazione del capitano: le azioni controllano da sole chi è il capitano (luMine)
   const LU_ACTIONS = new Set(['ph-del', 'lu-open', 'lu-close', 'lu-sel', 'lu-pick', 'lu-hand', 'lu-handok', 'lu-clear', 'lu-next', 'lu-back', 'lu-sign-clear', 'lu-confirm']);
-  const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'lv-tab', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'verify-check', 'verify-resend']);
+  const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'lv-tab', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'vt-st', 'verify-check', 'verify-resend']);
   // admin tornei: solo le azioni dei tornei (categorie, giocatori, iscrizioni, tabelloni, referti, refertisti)
   const TOUR_ACTIONS = new Set(['vm-close', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
   const TOUR_FORMS = new Set(['ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);

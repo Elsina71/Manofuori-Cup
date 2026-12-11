@@ -2200,3 +2200,10 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .fee-in { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .fee-in input { width: 7em; text-align: right; }
 .fee-form .btn { justify-self: start; }
+
+/* classifica: gironi / generale */
+.vt-st-seg { margin: 0 0 14px; }
+.vt-general td:first-child { font-size: 1.05rem; }
+.vt-general tr.gen-p1 td { background: color-mix(in srgb, #d4a017 14%, transparent); }
+.vt-general tr.gen-p2 td { background: color-mix(in srgb, #a8b0b8 12%, transparent); }
+.vt-general tr.gen-p3 td { background: color-mix(in srgb, #b8733a 12%, transparent); }
