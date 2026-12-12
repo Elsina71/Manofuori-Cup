@@ -2221,3 +2221,6 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .mg-formula dt { color: var(--muted); font-weight: 600; }
 .mg-formula dd { margin: 0; }
 @media (max-width: 560px) { .mg-formula > div { grid-template-columns: 1fr; gap: 2px; } }
+.mg-po { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end; }
+.mg-po legend { font-weight: 700; padding: 0 6px; }
+.mg-po .note, .mg-po [data-po-preview] { grid-column: 1 / -1; margin: 0; }

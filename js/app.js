@@ -3144,10 +3144,26 @@
       ${row('vtMgF_sets', esc(t('vtMgSets')))}
       ${row('vtMgF_pts', esc(t('vtMgPts')))}
       ${row('vtMgF_tie', esc(t('vtTiebreak')))}
-      ${row('vtMgF_po', !tour.playoff ? esc(t('vtMgNoPo')) : esc(t(po.silverPer ? 'vtMgPoQual' : 'vtMgPoQualOne', { g: po.goldPer || 2 })) + (po.silverPer ? ' · ' + esc(t('vtMgPoSilver', { s: po.silverPer })) : ''))}
+      ${row('vtMgF_po', !tour.playoff ? esc(t('vtMgNoPo')) : esc(vPoSummary(po.goldPer || 2, po.silverPer || 0)))}
       ${tour.playoff ? brs.map(br => row('vtMgF_bracket', `<strong>${esc(br.name)}</strong> (${br.seeds.length})<br>${roundsTxt(br)}`)).join('') : ''}
     </dl>${tour.playoff ? `<p class="muted small">${esc(t('vtMgPoEdit'))} <a href="#/vt/${tour.id}/playoff">${esc(t('vtTab_playoff'))} →</a></p>` : ''}</div>`;
   }
+
+  // posizioni nel girone: "1° e 2°", "3°–5°"
+  const vPosTxt = (from, n) => (n <= 0 ? '' : n === 1 ? `${from}°` : n === 2 ? `${from}° e ${from + 1}°` : `${from}°–${from + n - 1}°`);
+  // formula dei playoff: quante per girone al Gold e quante (le successive) al Silver
+  function vtPoFields(tour) {
+    const po = tour.po || {}, g = po.goldPer || 2, sv = po.silverPer || 0;
+    const lock = vtMatches(tour.id).some(m => m.stage === 'p');
+    const max = Math.max(0, ...(tour.groups || []).map(x => x.teams.length));
+    return `<fieldset class="span-all mg-po"><legend>${esc(t('vtMgPoTitle'))}</legend>
+      ${lock ? `<p class="note">${esc(t('vtMgPoLocked'))}</p>` : ''}
+      <label>${esc(t('vtMgPoGoldLbl'))}<input type="number" name="goldPer" min="1" max="16" value="${g}" inputmode="numeric" ${lock ? 'disabled' : ''}></label>
+      <label>${esc(t('vtMgPoSilverLbl'))}<input type="number" name="silverPer" min="0" max="16" value="${sv}" inputmode="numeric" ${lock ? 'disabled' : ''}><small class="muted">${esc(t('vtPoSilverHelp'))}</small></label>
+      ${max && !lock ? `<button type="button" class="btn small" data-action="vt-po-split" data-max="${max}">${esc(t('vtMgPoSplit', { n: max }))}</button>` : ''}
+      <p class="muted small" data-po-preview>${esc(vPoSummary(g, sv))}</p></fieldset>`;
+  }
+  const vPoSummary = (g, sv) => t('vtMgPoGoldTxt', { p: vPosTxt(1, g) }) + (sv ? ' · ' + t('vtMgPoSilverTxt', { p: vPosTxt(g + 1, sv) }) : ' · ' + t('vtMgPoNoSilver'));
 
   // impostazioni del torneo (admin): nome, gironi, formula, eliminazione
   function vtAdminBox(tour) {
@@ -3159,6 +3175,7 @@
         <label>${esc(t('vtRr'))}<select name="rr" ${locked ? 'disabled' : ''}><option value="ar" ${sel(tour.rr, 'ar')}>${esc(t('vtRr_ar'))}</option><option value="a" ${sel(tour.rr, 'a')}>${esc(t('vtRr_a'))}</option></select></label>
         <label>${esc(t('vtGroupsCount'))}<input type="number" name="nGroups" min="1" max="8" value="${(tour.groups || []).length || 1}" inputmode="numeric" ${locked ? 'disabled' : ''}></label>
         <label class="check span-all"><input type="checkbox" name="playoff" ${tour.playoff ? 'checked' : ''}> ${esc(t('vtPlayoffOpt'))}</label>
+        ${tour.playoff ? vtPoFields(tour) : ''}
         <div class="form-actions span-all">
           ${tour.status === 'done' ? `<button type="button" class="btn" data-action="vt-reopen" data-id="${tour.id}"><i class="ti ti-lock-open" aria-hidden="true"></i> ${esc(t('vtReopen'))}</button>`
             : tour.status === 'live' ? `<button type="button" class="btn" data-action="vt-close" data-id="${tour.id}"><i class="ti ti-flag-check" aria-hidden="true"></i> ${esc(t('vtClose'))}</button>` : ''}
@@ -3469,6 +3486,11 @@
     },
     'vt-reopen': el => window.Cloud.saveVTour(el.dataset.id, { status: 'live' }).then(() => { ui.flash = { text: t('vtReopened') }; render(); }).catch(vErr),
     'vt-group': el => { ui.vtGroup = el.dataset.g; render(); },
+    'vt-po-split': el => {
+      const f = el.closest('form'), max = Number(el.dataset.max), g = Math.max(1, Math.floor(max / 2));
+      f.goldPer.value = g; f.silverPer.value = max - g;
+      const pv = f.querySelector('[data-po-preview]'); if (pv) pv.textContent = vPoSummary(g, max - g);
+    },
     'vt-st': el => { ui.vtSt = Object.assign({}, ui.vtSt, { [el.dataset.id]: el.dataset.k }); render(); },
     'vt-draw': el => {
       // sorteggio: le squadre selezionate (o tutte quelle del livello) distribuite a caso nei gironi
@@ -3580,6 +3602,15 @@
       const tour = vtById(f.dataset.id);
       if (!tour) return;
       const d = { name: f.name.value.trim() || tour.name, playoff: f.playoff.checked };
+      if (f.goldPer && !f.goldPer.disabled) {
+        const goldPer = Math.min(16, Math.max(1, parseInt(f.goldPer.value, 10) || 1)), silverPer = Math.min(16, Math.max(0, parseInt(f.silverPer.value, 10) || 0));
+        const old = tour.po || {};
+        if (goldPer !== (old.goldPer || 2) || silverPer !== (old.silverPer || 0)) {
+          d.po = { goldPer, silverPer };
+          // tabellone già creato ma senza gare: si rifà con la nuova formula dalla scheda Playoff
+          if ((tour.brackets || []).length) d.brackets = [];
+        }
+      }
       if (!vtMatches(tour.id).length) {
         const n = Math.min(8, Math.max(1, parseInt(f.nGroups.value, 10) || 1));
         d.rr = f.rr.value === 'a' ? 'a' : 'ar';
@@ -4892,6 +4923,12 @@
     return D;
   }
   // rimborso della riga ricalcolato mentre si scrive
+  // anteprima della formula dei playoff mentre si scrive
+  document.addEventListener('input', e => {
+    const fs = e.target.closest && e.target.closest('.mg-po'); if (!fs) return;
+    const f = fs.closest('form'), g = Math.max(1, parseInt(f.goldPer.value, 10) || 1), sv = Math.max(0, parseInt(f.silverPer.value, 10) || 0);
+    fs.querySelector('[data-po-preview]').textContent = vPoSummary(g, sv);
+  });
   document.addEventListener('input', e => {
     const tr = e.target.closest && e.target.closest('.km-table tr[data-i]'); if (!tr) return;
     if (e.isTrusted) kmRead(tr.closest('form'));   // la bozza segue quello che si scrive (resta se la pagina si ridisegna)
@@ -5690,7 +5727,7 @@
   const LU_ACTIONS = new Set(['ph-del', 'lu-open', 'lu-close', 'lu-sel', 'lu-pick', 'lu-hand', 'lu-handok', 'lu-clear', 'lu-next', 'lu-back', 'lu-sign-clear', 'lu-confirm']);
   const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'lv-tab', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'vt-st', 'verify-check', 'verify-resend']);
   // admin tornei: solo le azioni dei tornei (categorie, giocatori, iscrizioni, tabelloni, referti, refertisti)
-  const TOUR_ACTIONS = new Set(['vm-close', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
+  const TOUR_ACTIONS = new Set(['vm-close', 'vt-po-split', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
   const TOUR_FORMS = new Set(['ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
