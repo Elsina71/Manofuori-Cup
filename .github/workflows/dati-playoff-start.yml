@@ -1,0 +1,28 @@
+# Una tantum: calendario delle semifinali playoff del Panettone Start. Parte solo con un push su questo ramo.
+name: Dati playoff Start
+on:
+  push:
+    branches: [dati-playoff-start]
+permissions:
+  contents: read
+jobs:
+  dati:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Data, ora e palestra delle semifinali
+        env:
+          CHIAVE: ${{ secrets.FIREBASE_SA_MANOFUORI }}
+        run: |
+          if [ -z "$CHIAVE" ]; then echo "::error::Manca il secret FIREBASE_SA_MANOFUORI"; exit 1; fi
+          PROGETTO=$(node -p "JSON.parse(require('fs').readFileSync('.firebaserc', 'utf8')).projects.default")
+          printf '%s' "$CHIAVE" > "$RUNNER_TEMP/chiave.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/chiave.json"
+          mkdir -p "$RUNNER_TEMP/d" && cp .github/dati-playoff-start.mjs "$RUNNER_TEMP/d/"
+          cd "$RUNNER_TEMP/d" && npm init -y > /dev/null && npm pkg set type=module && npm i --silent firebase-admin@13
+          set +e; node dati-playoff-start.mjs "$PROGETTO"; ESITO=$?; set -e
+          rm -f "$RUNNER_TEMP/chiave.json"
+          exit $ESITO
