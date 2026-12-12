@@ -2226,3 +2226,5 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .mg-po .note, .mg-po [data-po-preview] { grid-column: 1 / -1; margin: 0; }
 .vm-seed { color: var(--muted); font-weight: 600; font-size: .82em; white-space: nowrap; }
 .vt-podium { list-style: none; padding-left: 4px; }
+.vt-tie.single { border: 0; padding: 0; }
+.vt-tie.single .vt-tie-foot { margin: 6px 0 0; }

@@ -3210,16 +3210,15 @@
     if (lv.cur) sets.push(`${lv.cur.a}-${lv.cur.b}`);
     return `${(lv.setsWon || {}).a || 0}-${(lv.setsWon || {}).b || 0}${sets.length ? ` (${sets.join(', ')})` : ''}`;
   }
-  // posizione conquistata nel girone, per le gare dei playoff: "1A", "2B" (gironi con nome lungo: iniziale, se non si ripete)
+  // posizione conquistata nel girone, per le gare dei playoff: "1A", "2B"
   function vGroupTag(tour, id) {
     const groups = (tour.groups || []).filter(g => g.teams.length);
     const g = groups.find(x => x.teams.includes(id));
     if (!g) return '';
     const row = vStandings(tour, g.id).find(r => r.id === id);
     if (!row) return '';
-    const ini = x => String(x).charAt(0).toUpperCase();
-    const uniq = new Set(groups.map(x => ini(x.id))).size === groups.length;
-    return `${row.pos}${String(g.id).length === 1 || uniq ? ini(g.id) : ' ' + g.id}`;
+    // gironi indicati con la lettera in ordine (A, B, C…), qualunque nome abbiano
+    return `${row.pos}${GROUP_IDS[groups.indexOf(g)] || ''}`;
   }
   const vTagHtml = (tour, id) => { const tg = id ? vGroupTag(tour, id) : ''; return tg ? ` <small class="vm-seed">(${esc(tg)})</small>` : ''; };
 
@@ -3428,9 +3427,13 @@
           <label>${esc(vTeamName(tour, back.away))}<input type="number" name="a" min="0" max="99" inputmode="numeric" value="${g ? esc(g.a) : ''}"></label>
           <button class="btn small primary">${esc(t('vtGoldenSave'))}</button></form>` : ''}</div>`;
     }
-    return `<li class="vt-tie"><div class="vt-tie-head"><span class="${tt.winner && tt.winner === tt.a ? 'vm-win' : ''}">${nm(tt.a)}</span> <span class="muted">–</span> <span class="${tt.winner && tt.winner === tt.b ? 'vm-win' : ''}">${nm(tt.b)}</span>
-      ${tt.winner ? `<span class="badge st-done">${esc(t(tt.third ? 'vtThirdWin' : 'vtPasses', { n: vTeamName(tour, tt.winner) }))}</span>` : ''}</div>
+    // gara secca: le squadre si leggono già nella gara, sopra resta solo chi passa
+    const single = tt.matches.length === 1;
+    const badge = tt.winner ? `<span class="badge st-done">${esc(t(tt.third ? 'vtThirdWin' : 'vtPasses', { n: vTeamName(tour, tt.winner) }))}</span>` : '';
+    return `<li class="vt-tie ${single ? 'single' : ''}">${single ? '' : `<div class="vt-tie-head"><span class="${tt.winner && tt.winner === tt.a ? 'vm-win' : ''}">${nm(tt.a)}</span> <span class="muted">–</span> <span class="${tt.winner && tt.winner === tt.b ? 'vm-win' : ''}">${nm(tt.b)}</span>
+      ${badge}</div>`}
       ${tt.matches.length ? `<ul class="vm-list">${tt.matches.map(m => vmRow(tour, vmById(m.id) || m)).join('')}</ul>` : ''}
+      ${single && badge ? `<div class="vt-tie-head vt-tie-foot">${badge}</div>` : ''}
       ${golden}</li>`;
   }
 
