@@ -3217,8 +3217,10 @@
     if (!g) return '';
     const row = vStandings(tour, g.id).find(r => r.id === id);
     if (!row) return '';
-    // gironi indicati con la lettera in ordine (A, B, C…), qualunque nome abbiano
-    return `${row.pos}${GROUP_IDS[groups.indexOf(g)] || ''}`;
+    // girone indicato come si chiama: lettera (A, B) o iniziale del nome (Rosso → R), se non si ripete
+    const ini = x => String(x).charAt(0).toUpperCase();
+    const uniq = new Set(groups.map(x => ini(x.id))).size === groups.length;
+    return `${row.pos}${String(g.id).length === 1 || uniq ? ini(g.id) : ' ' + g.id}`;
   }
   const vTagHtml = (tour, id) => { const tg = id ? vGroupTag(tour, id) : ''; return tg ? ` <small class="vm-seed">(${esc(tg)})</small>` : ''; };
 
