@@ -2910,7 +2910,7 @@
   }
 
   function viewVTour(tour, tab) {
-    const tabs = (tourAdmin() ? ['manage'] : []).concat(['groups', 'calendar', 'standings'], tour.playoff ? ['playoff'] : [], vCanReferti(tour) ? ['referti'] : []);
+    const tabs = (tourAdmin() ? ['manage'] : []).concat(['groups', 'calendar'], tour.playoff ? ['playoff'] : [], ['standings'], vCanReferti(tour) ? ['referti'] : []);
     if (!tabs.includes(tab)) tab = tourAdmin() ? 'manage' : (tour.groups || []).some(g => g.teams.length) && vtMatches(tour.id).length ? 'calendar' : 'groups';
     const body = tab === 'manage' ? vtManageTab(tour) : tab === 'calendar' ? vtCalendar(tour) : tab === 'standings' ? vtStandingsTab(tour) : tab === 'playoff' ? vtPlayoff(tour) : tab === 'referti' ? vtRefertiTab(tour) : vtGroupsTab(tour);
     return `<div class="page-head has-action">
