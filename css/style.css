@@ -2207,3 +2207,17 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .vt-general tr.gen-p1 td { background: color-mix(in srgb, #d4a017 14%, transparent); }
 .vt-general tr.gen-p2 td { background: color-mix(in srgb, #a8b0b8 12%, transparent); }
 .vt-general tr.gen-p3 td { background: color-mix(in srgb, #b8733a 12%, transparent); }
+
+/* gestione torneo (admin) */
+.mg-progress { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+.mg-progress .progress { max-width: 360px; }
+.mg-todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mg-todo a { display: flex; gap: 8px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; text-decoration: none; color: inherit; min-height: 44px; }
+.mg-todo a strong { color: var(--accent); font-size: 1.1rem; }
+.mg-todo a span { margin-left: auto; color: var(--muted); }
+.mg-formula { margin: 0; display: grid; gap: 0; }
+.mg-formula > div { display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.mg-formula > div:last-child { border-bottom: 0; }
+.mg-formula dt { color: var(--muted); font-weight: 600; }
+.mg-formula dd { margin: 0; }
+@media (max-width: 560px) { .mg-formula > div { grid-template-columns: 1fr; gap: 2px; } }

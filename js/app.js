@@ -2910,9 +2910,9 @@
   }
 
   function viewVTour(tour, tab) {
-    const tabs = ['groups', 'calendar', 'standings'].concat(tour.playoff ? ['playoff'] : [], vCanReferti(tour) ? ['referti'] : []);
-    if (!tabs.includes(tab)) tab = (tour.groups || []).some(g => g.teams.length) && vtMatches(tour.id).length ? 'calendar' : 'groups';
-    const body = tab === 'calendar' ? vtCalendar(tour) : tab === 'standings' ? vtStandingsTab(tour) : tab === 'playoff' ? vtPlayoff(tour) : tab === 'referti' ? vtRefertiTab(tour) : vtGroupsTab(tour);
+    const tabs = (tourAdmin() ? ['manage'] : []).concat(['groups', 'calendar', 'standings'], tour.playoff ? ['playoff'] : [], vCanReferti(tour) ? ['referti'] : []);
+    if (!tabs.includes(tab)) tab = tourAdmin() ? 'manage' : (tour.groups || []).some(g => g.teams.length) && vtMatches(tour.id).length ? 'calendar' : 'groups';
+    const body = tab === 'manage' ? vtManageTab(tour) : tab === 'calendar' ? vtCalendar(tour) : tab === 'standings' ? vtStandingsTab(tour) : tab === 'playoff' ? vtPlayoff(tour) : tab === 'referti' ? vtRefertiTab(tour) : vtGroupsTab(tour);
     return `<div class="page-head has-action">
         <a class="back" href="#/tornei">← ${esc(t('navTournaments'))}</a>
         <h1>${esc(tour.name)}</h1>
@@ -2922,7 +2922,7 @@
         ${tourAdmin() ? `<button type="button" class="btn small danger head-action" data-action="vt-delete" data-id="${tour.id}"><i class="ti ti-trash" aria-hidden="true"></i> ${esc(t('vtDelete'))}</button>` : ''}
       </div>
       ${tourAdmin() && ui.vtDel === tour.id ? vtDeletePanel(tour) : ''}
-      <nav class="tabs" aria-label="${esc(t('sections'))}">${tabs.map(k => `<a href="#/vt/${tour.id}/${k}" class="${k === tab ? 'active' : ''}">${esc(t('vtTab_' + k))}</a>`).join('')}</nav>
+      <nav class="tabs" aria-label="${esc(t('sections'))}">${tabs.map(k => `<a href="#/vt/${tour.id}/${k}" class="${k === tab ? 'active' : ''} ${k === 'manage' ? 'tab-admin' : ''}">${k === 'manage' ? '<i class="ti ti-settings" aria-hidden="true"></i> ' : ''}${esc(t('vtTab_' + k))}</a>`).join('')}</nav>
       <section class="tab-body">${body}</section>`;
   }
 
@@ -3047,7 +3047,7 @@
       return `<div class="pools-grid">${groupsView}</div>
         <div class="card"><p class="muted small">${esc(t(vStarted(tour) ? 'vtLockedPlayed' : 'vtLockedCal'))}</p>
           ${vStarted(tour) ? '' : `<button class="btn danger small" data-action="vt-cal-reset" data-id="${tour.id}"><i class="ti ti-refresh" aria-hidden="true"></i> ${esc(t('vtCalReset'))}</button>`}</div>
-        ${vtAdminBox(tour)}`;
+        <p class="muted small"><a href="#/vt/${tour.id}/manage">${esc(t('vtGoManage'))} →</a></p>`;
     }
     const inGroup = Object.fromEntries(groups.flatMap(g => g.teams.map(id => [id, g.id])));
     const teams = (S().teams || []).filter(x => x.level === tour.level && x.status === 'ok').concat(Object.keys(inGroup).filter(id => !teamById(id)).map(id => ({ id, name: vTeamName(tour, id) })))
@@ -3065,13 +3065,95 @@
       <div class="pools-grid">${groupsView}</div>
       <div class="card"><h2><i class="ti ti-calendar-plus" aria-hidden="true"></i> ${esc(t('vtCalTitle'))}</h2><p class="muted small">${esc(t('vtCalHelp'))}</p>
         <button class="btn primary" data-action="vt-cal" data-id="${tour.id}" ${groups.some(g => g.teams.length >= 2) ? '' : 'disabled'}>${esc(t('vtCalMake'))}</button></div>
-      ${vtAdminBox(tour)}`;
+      <p class="muted small"><a href="#/vt/${tour.id}/manage">${esc(t('vtGoManage'))} →</a></p>`;
+  }
+
+  // ---------- gestione (admin): a che punto è il torneo, cosa resta da fare, formula e impostazioni ----------
+  function vtManageTab(tour) {
+    const ms = vtMatches(tour.id), gms = ms.filter(m => m.stage === 'g'), pms = ms.filter(m => m.stage === 'p');
+    const groups = tour.groups || [];
+    const nTeams = groups.reduce((n, g) => n + g.teams.length, 0);
+    const gDone = gms.filter(m => m.status === 'done').length, pDone = pms.filter(m => m.status === 'done').length;
+    const gen = groups.some(g => g.teams.length) ? vtGeneral(tour, groups.filter(g => g.teams.length)) : { done: false };
+    const steps = ['teams', 'cal', 'groups'].concat(tour.playoff ? ['po'] : [], ['end']);
+    const step = !groups.some(g => g.teams.length >= 2) ? 'teams' : !gms.length ? 'cal' : gDone < gms.length ? 'groups'
+      : tour.playoff && !gen.done ? 'po' : 'end';
+    const cur = steps.indexOf(step);
+    const stepper = `<ol class="stepper">${steps.map((k, i) => `<li class="${i < cur || (k === 'end' && tour.status === 'done') ? 'done' : i === cur ? 'current' : ''}">${esc(t('vtMgStep_' + k))}</li>`).join('')}</ol>`;
+    const link = (tab, label, cls) => `<a class="btn ${cls || ''}" href="#/vt/${tour.id}/${tab}">${esc(label)} →</a>`;
+    const act = (a, label, cls, icon) => `<button type="button" class="btn ${cls || ''}" data-action="${a}" data-id="${tour.id}">${icon ? `<i class="ti ti-${icon}" aria-hidden="true"></i> ` : ''}${esc(label)}</button>`;
+    const bar = (d, n) => `<div class="mg-progress"><div class="progress"><span style="width:${n ? Math.round(d / n * 100) : 0}%"></span></div><span class="muted small">${esc(t('vtMgPlayed', { d, n }))}</span></div>`;
+    let panel;
+    if (step === 'teams') {
+      panel = `<p>${esc(t('vtMgTeamsHelp', { n: nTeams }))}</p><div class="btn-row">${link('groups', t('vtTab_groups'), 'primary')}</div>`;
+    } else if (step === 'cal') {
+      panel = `<p>${esc(t('vtMgCalHelp', { n: nTeams, g: groups.filter(g => g.teams.length).length }))}</p>
+        <div class="btn-row">${act('vt-cal', t('vtCalMake'), 'primary', 'calendar-plus')}${link('groups', t('vtTab_groups'))}</div>`;
+    } else if (step === 'groups') {
+      panel = `${bar(gDone, gms.length)}<div class="btn-row">${link('calendar', t('vtTab_calendar'), 'primary')}${link('standings', t('vtTab_standings'))}
+        ${vStarted(tour) ? '' : act('vt-cal-reset', t('vtCalReset'), 'danger', 'refresh')}</div>
+        ${tour.playoff ? `<p class="muted small">${esc(t('vtMgPoAfter'))}</p>` : ''}`;
+    } else if (step === 'po') {
+      const brs = tour.brackets || [];
+      panel = brs.length ? `${bar(pDone, pms.length)}<div class="btn-row">${link('playoff', t('vtTab_playoff'), 'primary')}${link('calendar', t('vtTab_calendar'))}</div>`
+        : `<p>${esc(t('vtMgPoMake'))}</p><div class="btn-row">${link('playoff', t('vtPoSetup'), 'primary')}${link('standings', t('vtTab_standings'))}</div>`;
+    } else {
+      panel = tour.status === 'done'
+        ? `<p>${esc(t('vtMgClosed'))}</p><div class="btn-row">${link('standings', t('vtSt_tab_gen'), 'primary')}${act('vt-reopen', t('vtReopen'), '', 'lock-open')}</div>`
+        : `<p>${esc(t('vtMgEnd'))}</p><div class="btn-row">${act('vt-close', t('vtClose'), 'primary', 'flag-check')}${link('standings', t('vtSt_tab_gen'))}</div>`;
+    }
+    // cose in sospeso sulle gare
+    const open = ms.filter(m => m.status !== 'done');
+    const todo = [
+      ['noDate', open.filter(m => !m.date || !m.place).length, 'calendar'],
+      ['noRef', open.filter(m => !m.referee).length, 'calendar'],
+      ['refWait', open.filter(m => m.referee && !m.refConfirmedAt).length, 'calendar'],
+      ['approve', ms.filter(m => m.status === 'done' && !m.approvedAt).length, 'calendar']
+    ].filter(x => x[1]);
+    const todoCard = ms.length ? `<div class="card"><h2><i class="ti ti-checklist" aria-hidden="true"></i> ${esc(t('vtMgTodo'))}</h2>
+      ${todo.length ? `<ul class="mg-todo">${todo.map(([k, n, tab]) => `<li><a href="#/vt/${tour.id}/${tab}"><strong>${n}</strong> ${esc(t('vtMgTodo_' + k, { n }))} <span aria-hidden="true">→</span></a></li>`).join('')}</ul>`
+        : `<p class="muted">${esc(t('vtMgTodoNone'))}</p>`}</div>` : '';
+    const stats = `<div class="stats-row">
+      <div class="stat"><span>${esc(t('vtMgTeams'))}</span><strong>${nTeams}</strong></div>
+      <div class="stat"><span>${esc(t('vtMgGroupGames'))}</span><strong>${gDone}/${gms.length}</strong></div>
+      ${tour.playoff ? `<div class="stat"><span>${esc(t('vtMgPoGames'))}</span><strong>${pDone}/${pms.length}</strong></div>` : ''}</div>`;
+    return `${stepper}${stats}<div class="card"><h2><i class="ti ti-flag" aria-hidden="true"></i> ${esc(t('vtMgNow', { s: t('vtMgStep_' + step) }))}</h2>${panel}</div>
+      ${todoCard}${vtFormulaCard(tour)}${vtAdminBox(tour)}`;
+  }
+
+  // riepilogo della formula del torneo
+  function vtFormulaCard(tour) {
+    const groups = (tour.groups || []).filter(g => g.teams.length);
+    const row = (k, v) => `<div><dt>${esc(t(k))}</dt><dd>${v}</dd></div>`;
+    const po = tour.po || {};
+    const brs = tour.brackets || [];
+    const pms = vtMatches(tour.id).filter(m => m.stage === 'p').map(vEngine);
+    const roundsTxt = br => {
+      const rounds = VL.bracket(br, pms);
+      return rounds.map(rd => {
+        const cfg = (br.rounds || [])[rd.r];
+        const last = rd.r === rounds.length - 1;
+        const name = t('vtRound_' + (rd.name.startsWith('r') ? 'n' : rd.name), { n: rd.name.slice(1) });
+        if (!cfg || !cfg.mode) return `${esc(name)}: <span class="muted">${esc(t('vtMgRoundTbd'))}</span>`;
+        return `${esc(name)}: ${esc(t('vtMode_' + rd.mode))}${last ? '' : ' · ' + esc(t('vtLegs_' + rd.legs))}${!last && rd.legs === 2 ? ' · ' + esc(t('vtMgGolden', { n: cfg.goldenTo || 15 })) : ''}${last && rd.third ? ' · ' + esc(t('vtThird')) + ': ' + esc(t('vtMode_' + rd.thirdMode)) : ''}`;
+      }).join('<br>');
+    };
+    return `<div class="card"><h2><i class="ti ti-list-details" aria-hidden="true"></i> ${esc(t('vtMgFormula'))}</h2><dl class="mg-formula">
+      ${row('vtMgF_groups', groups.length ? groups.map(g => `${esc(t('vtGroup', { g: g.id }))}: ${g.teams.length}`).join(' · ') : `<span class="muted">${esc(t('vtGroupEmpty'))}</span>`)}
+      ${row('vtMgF_rr', esc(t(tour.rr === 'a' ? 'vtRr_a' : 'vtRr_ar')))}
+      ${row('vtMgF_sets', esc(t('vtMgSets')))}
+      ${row('vtMgF_pts', esc(t('vtMgPts')))}
+      ${row('vtMgF_tie', esc(t('vtTiebreak')))}
+      ${row('vtMgF_po', !tour.playoff ? esc(t('vtMgNoPo')) : esc(t(po.silverPer ? 'vtMgPoQual' : 'vtMgPoQualOne', { g: po.goldPer || 2 })) + (po.silverPer ? ' · ' + esc(t('vtMgPoSilver', { s: po.silverPer })) : ''))}
+      ${tour.playoff ? brs.map(br => row('vtMgF_bracket', `<strong>${esc(br.name)}</strong> (${br.seeds.length})<br>${roundsTxt(br)}`)).join('') : ''}
+    </dl>${tour.playoff ? `<p class="muted small">${esc(t('vtMgPoEdit'))} <a href="#/vt/${tour.id}/playoff">${esc(t('vtTab_playoff'))} →</a></p>` : ''}</div>`;
   }
 
   // impostazioni del torneo (admin): nome, gironi, formula, eliminazione
   function vtAdminBox(tour) {
     const locked = vtMatches(tour.id).length > 0;
-    return `<details class="card sub-form"><summary><i class="ti ti-settings" aria-hidden="true"></i> ${esc(t('vtSettings'))}</summary>
+    return `<div class="card"><h2><i class="ti ti-adjustments" aria-hidden="true"></i> ${esc(t('vtSettings'))}</h2>
+      ${locked ? `<p class="note">${esc(t(vStarted(tour) ? 'vtMgLockPlayed' : 'vtMgLockCal'))}</p>` : ''}
       <form class="grid-form" data-form="vt-edit" data-id="${tour.id}">
         <label class="span-all">${esc(t('vtName'))}<input name="name" required maxlength="80" value="${esc(tour.name)}"></label>
         <label>${esc(t('vtRr'))}<select name="rr" ${locked ? 'disabled' : ''}><option value="ar" ${sel(tour.rr, 'ar')}>${esc(t('vtRr_ar'))}</option><option value="a" ${sel(tour.rr, 'a')}>${esc(t('vtRr_a'))}</option></select></label>
@@ -3082,7 +3164,7 @@
             : tour.status === 'live' ? `<button type="button" class="btn" data-action="vt-close" data-id="${tour.id}"><i class="ti ti-flag-check" aria-hidden="true"></i> ${esc(t('vtClose'))}</button>` : ''}
           <button type="button" class="btn danger" data-action="vt-delete" data-id="${tour.id}"><i class="ti ti-trash" aria-hidden="true"></i> ${esc(t('vtDelete'))}</button>
           <button class="btn primary">${esc(t('save'))}</button></div>
-      </form></details>`;
+      </form></div>`;
   }
 
   // ---------- calendario e risultati ----------
