@@ -3149,12 +3149,28 @@
     </dl>${tour.playoff ? `<p class="muted small">${esc(t('vtMgPoEdit'))} <a href="#/vt/${tour.id}/playoff">${esc(t('vtTab_playoff'))} →</a></p>` : ''}</div>`;
   }
 
+  // tabelloni dalla classifica dei gironi: teste di serie per posizione e risultati;
+  // al primo turno mai due squadre dello stesso girone (se si può). null se al Gold vanno meno di 2 squadre.
+  function vtMakeBrackets(tour, goldPer, silverPer) {
+    const st = (tour.groups || []).filter(g => g.teams.length).map(g => vStandings(tour, g.id));
+    const grpOf = id => { const g = (tour.groups || []).find(x => x.teams.includes(id)); return g ? g.id : null; };
+    const take = (from, n) => VL.avoidSameGroup(VL.crossSeed(st.flatMap(rows => rows.filter(r => r.pos > from && r.pos <= from + n))).map(r => r.id), grpOf);
+    const gold = take(0, goldPer);
+    if (gold.length < 2) return null;
+    const brackets = [{ id: silverPer ? 'gold' : 'main', name: silverPer ? BRACKET_NAMES.gold : BRACKET_NAMES.main, seeds: gold, rounds: [] }];
+    if (silverPer) {
+      const silver = take(goldPer, silverPer);
+      if (silver.length >= 2) brackets.push({ id: 'silver', name: BRACKET_NAMES.silver, seeds: silver, rounds: [] });
+    }
+    return brackets;
+  }
+
   // posizioni nel girone: "1° e 2°", "3°–5°"
   const vPosTxt = (from, n) => (n <= 0 ? '' : n === 1 ? `${from}°` : n === 2 ? `${from}° e ${from + 1}°` : `${from}°–${from + n - 1}°`);
   // formula dei playoff: quante per girone al Gold e quante (le successive) al Silver
   function vtPoFields(tour) {
     const po = tour.po || {}, g = po.goldPer || 2, sv = po.silverPer || 0;
-    const lock = vtMatches(tour.id).some(m => m.stage === 'p');
+    const lock = vtMatches(tour.id).some(m => m.stage === 'p' && m.status === 'done');
     const max = Math.max(0, ...(tour.groups || []).map(x => x.teams.length));
     return `<fieldset class="span-all mg-po"><legend>${esc(t('vtMgPoTitle'))}</legend>
       ${lock ? `<p class="note">${esc(t('vtMgPoLocked'))}</p>` : ''}
@@ -3607,8 +3623,16 @@
         const old = tour.po || {};
         if (goldPer !== (old.goldPer || 2) || silverPer !== (old.silverPer || 0)) {
           d.po = { goldPer, silverPer };
-          // tabellone già creato ma senza gare: si rifà con la nuova formula dalla scheda Playoff
-          if ((tour.brackets || []).length) d.brackets = [];
+          const pms = vtMatches(tour.id).filter(m => m.stage === 'p');
+          if (pms.some(m => m.status === 'done')) return;
+          if (pms.length && !confirmed('vtMgPoRedoConfirm', { n: pms.length })) return;
+          // tabellone rifatto con la nuova formula (a gironi finiti), altrimenti si crea più avanti dalla scheda Playoff
+          const gDone = vtMatches(tour.id).filter(m => m.stage === 'g').every(m => m.status === 'done');
+          d.brackets = (tour.brackets || []).length || pms.length ? (gDone && vtMakeBrackets(tour, goldPer, silverPer)) || [] : tour.brackets || [];
+          if (pms.length) {
+            return window.Cloud.writeVMatches({}, pms.map(m => m.id)).then(() => window.Cloud.saveVTour(tour.id, d))
+              .then(() => { ui.flash = { text: t('vtMgPoRedone') }; render(); }).catch(vErr);
+          }
         }
       }
       if (!vtMatches(tour.id).length) {
@@ -3630,18 +3654,8 @@
       const goldPer = Math.max(1, parseInt(f.goldPer.value, 10) || 1), silverPer = Math.max(0, parseInt(f.silverPer.value, 10) || 0);
       const groupDone = vtMatches(tour.id).filter(m => m.stage === 'g').every(m => m.status === 'done');
       if (!groupDone && !confirmed('vtPoEarlyConfirm')) return;
-      const st = (tour.groups || []).filter(g => g.teams.length).map(g => vStandings(tour, g.id));
-      // teste di serie per posizione e risultati; al primo turno mai due squadre dello stesso girone (se si può)
-      const grpOf = id => { const g = (tour.groups || []).find(x => x.teams.includes(id)); return g ? g.id : null; };
-      const take = (from, n) => VL.avoidSameGroup(VL.crossSeed(st.flatMap(rows => rows.filter(r => r.pos > from && r.pos <= from + n))).map(r => r.id), grpOf);
-      const brackets = [];
-      const gold = take(0, goldPer);
-      if (gold.length < 2) return warn('vtPoFew');
-      brackets.push({ id: silverPer ? 'gold' : 'main', name: silverPer ? BRACKET_NAMES.gold : BRACKET_NAMES.main, seeds: gold, rounds: [] });
-      if (silverPer) {
-        const silver = take(goldPer, silverPer);
-        if (silver.length >= 2) brackets.push({ id: 'silver', name: BRACKET_NAMES.silver, seeds: silver, rounds: [] });
-      }
+      const brackets = vtMakeBrackets(tour, goldPer, silverPer);
+      if (!brackets) return warn('vtPoFew');
       window.Cloud.saveVTour(tour.id, { po: { goldPer, silverPer }, brackets }).then(() => { ui.flash = { text: t('vtPoMade') }; render(); }).catch(vErr);
     },
     'vt-round': f => {
