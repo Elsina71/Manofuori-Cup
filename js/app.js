@@ -3210,6 +3210,19 @@
     if (lv.cur) sets.push(`${lv.cur.a}-${lv.cur.b}`);
     return `${(lv.setsWon || {}).a || 0}-${(lv.setsWon || {}).b || 0}${sets.length ? ` (${sets.join(', ')})` : ''}`;
   }
+  // posizione conquistata nel girone, per le gare dei playoff: "1A", "2B" (gironi con nome lungo: iniziale, se non si ripete)
+  function vGroupTag(tour, id) {
+    const groups = (tour.groups || []).filter(g => g.teams.length);
+    const g = groups.find(x => x.teams.includes(id));
+    if (!g) return '';
+    const row = vStandings(tour, g.id).find(r => r.id === id);
+    if (!row) return '';
+    const ini = x => String(x).charAt(0).toUpperCase();
+    const uniq = new Set(groups.map(x => ini(x.id))).size === groups.length;
+    return `${row.pos}${String(g.id).length === 1 || uniq ? ini(g.id) : ' ' + g.id}`;
+  }
+  const vTagHtml = (tour, id) => { const tg = id ? vGroupTag(tour, id) : ''; return tg ? ` <small class="vm-seed">(${esc(tg)})</small>` : ''; };
+
   function vmRow(tour, m) {
     const done = m.status === 'done';
     const r = done ? VL.tally(vSets(m)) : null;
@@ -3217,7 +3230,7 @@
     const lv = vLive(m);
     const liveNow = vIsLive(m);
     const refDone = !done && vRefEnded(lv), refOpen = refDone && lv.status !== 'finished';
-    const name = (id, w) => `<span class="${w ? 'vm-win' : ''}">${esc(vTeamName(tour, id))}</span>`;
+    const name = (id, w) => `<span class="${w ? 'vm-win' : ''}">${esc(vTeamName(tour, id))}${m.stage === 'p' ? vTagHtml(tour, id) : ''}</span>`;
     return `<li class="vm-row ${done ? 'done' : ''} ${liveNow ? 'is-live' : ''}" id="vm-${m.id}">
       <div class="vm-teams">${name(m.home, r && r.winner === 'h')} <span class="muted">–</span> ${name(m.away, r && r.winner === 'a')}</div>
       <div class="vm-score">${done ? `<strong>${vResult(m)}</strong> <small class="muted">(${esc(vSetsText(m))})</small> ${m.approvedAt ? `<span class="badge st-done"><i class="ti ti-rosette-discount-check" aria-hidden="true"></i> ${esc(t('vmApproved'))}</span>` : `<span class="badge ref-todo">${esc(t('vmPending'))}</span>`}`
@@ -3372,8 +3385,8 @@
   function vtBracket(tour, br, ms) {
     const rounds = VL.bracket(br, ms);
     const started = ms.some(m => m.bracket === br.id);
-    const seeds = `<details class="sub-form" ${!started && tourAdmin() ? 'open' : ''}><summary>${esc(t('vtSeeds', { n: br.seeds.length }))}</summary>
-      <ol class="plain-list vt-seeds">${br.seeds.map((id, i) => `<li><span>${i + 1}. ${esc(vTeamName(tour, id))}</span>
+    const seeds = started || !tourAdmin() ? '' : `<details class="sub-form" open><summary>${esc(t('vtSeeds', { n: br.seeds.length }))}</summary>
+      <ol class="plain-list vt-seeds">${br.seeds.map((id, i) => `<li><span>${i + 1}. ${esc(vTeamName(tour, id))}${vTagHtml(tour, id)}</span>
         ${tourAdmin() && !started ? `<span class="btn-row"><button class="icon-btn" data-action="vt-seed" data-id="${tour.id}" data-b="${br.id}" data-i="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="${esc(t('vtSeedUp'))}"><i class="ti ti-arrow-up" aria-hidden="true"></i></button>
           <button class="icon-btn" data-action="vt-seed" data-id="${tour.id}" data-b="${br.id}" data-i="${i}" data-d="1" ${i < br.seeds.length - 1 ? '' : 'disabled'} aria-label="${esc(t('vtSeedDown'))}"><i class="ti ti-arrow-down" aria-hidden="true"></i></button></span>` : ''}</li>`).join('')}</ol></details>`;
     const body = rounds.map(rd => {
@@ -3402,7 +3415,7 @@
 
   // Un confronto del tabellone: squadre, chi passa, gare e (se serve) il golden set.
   function vtTie(tour, tt) {
-    const nm = id => (id ? esc(vTeamName(tour, id)) : `<span class="muted">${esc(t('vtTbd'))}</span>`);
+    const nm = id => (id ? esc(vTeamName(tour, id)) + vTagHtml(tour, id) : `<span class="muted">${esc(t('vtTbd'))}</span>`);
     if (tt.bye) return `<li class="vt-tie bye">${nm(tt.a || tt.b)} <span class="muted small">· ${esc(t('vtBye'))}</span></li>`;
     const back = tt.matches.find(m => m.leg === 2);
     const g = back && back.golden;
