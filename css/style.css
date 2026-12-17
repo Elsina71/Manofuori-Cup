@@ -2232,3 +2232,9 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .vt-sched summary { cursor: pointer; }
 .vt-schedform { margin: 8px 0 4px; }
 .vt-sched-line { margin: 6px 0 0; }
+.gym-rows { display: grid; gap: 12px; margin: 12px 0; }
+.gym-row { display: grid; grid-template-columns: 1.3fr 1.3fr 1fr auto; gap: 8px; align-items: end; }
+.gym-row label { margin: 0; }
+@media (max-width: 640px) { .gym-row { grid-template-columns: 1fr 1fr auto; } .gym-row label:first-child { grid-column: 1 / -1; } }
+.gym-pick select { width: 100%; }
+.vm-dayform label input, .vm-dayform label select { flex: none; }

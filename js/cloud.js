@@ -63,7 +63,7 @@ onSnapshot(doc(db, 'data', 'settings'), snap => {
 }, onError);
 
 // Livelli delle squadre in un documento a parte (data/tour), che scrive l'admin tornei.
-const tourJson = st => JSON.stringify({ levels: st.levels || null });
+const tourJson = st => JSON.stringify({ levels: st.levels || null, gyms: Array.isArray(st.gyms) && st.gyms.length ? st.gyms : undefined });
 onSnapshot(doc(db, 'data', 'tour'), snap => {
   if (snap.exists() && typeof snap.data().json === 'string') {
     const json = snap.data().json;

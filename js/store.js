@@ -5,7 +5,7 @@ const Store = (() => {
   }
 
   function empty() {
-    return { version: 4, notice: '', noticeUntil: '', editorial: [null, null], members: [], messages: [], inbox: [], nicks: {}, accounts: {}, manualVerified: {}, emailVerified: {}, vtours: [], vmatches: [], teams: [], rosters: [], levels: null, freeplay: [], fpreg: [], fpanon: [], trainings: [], coaches: [], athletes: [], groups: [], plans: [], packs: [], occ: [], att: [], spots: [], receipts: [], roles: {}, admins: {}, trash: [], teamCodes: [], teamContacts: [], incassi: [], tesserati: [], occfree: {}, prices: null, bans: {}, notices: [], live: {} };
+    return { version: 4, notice: '', noticeUntil: '', editorial: [null, null], members: [], messages: [], inbox: [], nicks: {}, accounts: {}, manualVerified: {}, emailVerified: {}, vtours: [], vmatches: [], teams: [], rosters: [], levels: null, gyms: [], freeplay: [], fpreg: [], fpanon: [], trainings: [], coaches: [], athletes: [], groups: [], plans: [], packs: [], occ: [], att: [], spots: [], receipts: [], roles: {}, admins: {}, trash: [], teamCodes: [], teamContacts: [], incassi: [], tesserati: [], occfree: {}, prices: null, bans: {}, notices: [], live: {} };
   }
 
   let state = empty();
@@ -27,6 +27,7 @@ const Store = (() => {
       state.prices = value.prices || null;
     } else if (kind === 'tour') {
       state.levels = value.levels || null;
+      state.gyms = Array.isArray(value.gyms) ? value.gyms : [];
     } else if (kind === 'live') {
       // I set arrivano come { a, b } (il database non accetta liste annidate): qui diventano [a, b].
       const d = Object.assign({}, value.data);

@@ -101,6 +101,7 @@
       if (window.Cloud.watchEditorial) window.Cloud.watchEditorial(!r[0] || r[0] === 'a');
       if (window.Cloud.watchAlbums) window.Cloud.watchAlbums(r[0] === 'foto' || r[0] === 'vt');
       if (window.Cloud.watchRefPay) window.Cloud.watchRefPay(((r[0] === 'arbitri' || r[0] === 'tabella-km' || r[0] === 'settings') && refBoss()) || (r[0] === 'mine' && isRef()));
+      if (r[0] !== 'palestre') ui.gymDraft = null;
       if (r[0] !== 'tabella-km') { ui.kmDraft = null; ui.kmMsgs = null; ui.kmAllMsg = ''; }
       if (r[0] !== 'foto') ui.lb = null;
       window.Cloud.watchReferti(r[0] === 'vt' && vtById(r[1]) && r[2] === 'referti' ? r[1] : null);
@@ -119,6 +120,7 @@
     else if (r[0] === 'codice') { ui.claimCode = r[1] || ''; location.replace('#/teams'); if (!myUid() && ui.claimCode) codeEnter(ui.claimCode); return; }
     else if (r[0] === 'tema') { nav = 'settings'; html = viewTheme(); }
     else if (r[0] === 'livelli' && tourAdmin()) { nav = 'settings'; html = viewLevels(); }
+    else if (r[0] === 'palestre' && tourAdmin()) { nav = 'settings'; html = viewGyms(); }
     else if (r[0] === 'gare') { nav = 'gare'; html = viewMyMatches(); }
     else if (r[0] === 'foto' && r[1]) { nav = 'foto'; html = viewAlbum(decodeURIComponent(r[1])); }
     else if (r[0] === 'foto') { nav = 'foto'; html = viewPhotos(); }
@@ -3262,7 +3264,7 @@
       ${tourAdmin() ? `<div class="grid-form vm-meta">
         <label>${esc(t('date'))}<input type="date" name="date" value="${esc(m.date || '')}"></label>
         <label>${esc(t('vmTime'))}<input type="time" name="time" value="${esc(m.time || '')}"></label>
-        <label class="span-all">${esc(t('placeLabel'))}<input name="place" maxlength="80" value="${esc(m.place || '')}" placeholder="${esc(t('placePh'))}"></label></div>` : ''}
+        ${gymPick(m.place || '')}<label class="span-all">${esc(t('placeLabel'))}<input name="place" maxlength="80" value="${esc(m.place || '')}" placeholder="${esc(t('placePh'))}"></label></div>` : ''}
       <div class="vm-sets"><div class="vm-set vm-set-head"><span></span><span>${esc(vTeamName(tour, m.home))}</span><span>${esc(vTeamName(tour, m.away))}</span></div>${rows}</div>
       <p class="muted small">${esc(t(bo5 ? 'vmHelpBo5' : 'vmHelp3'))}</p>
       <div class="form-actions">
@@ -3275,7 +3277,7 @@
   // Data e palestra uguali per tutta la giornata (admin). Se tutte le gare le hanno già, resta chiuso in un comando piccolo.
   function vmDayForm(tour, g, d, dm) {
     const form = `<form class="vm-dayform" data-form="vm-day" data-tid="${tour.id}" data-g="${g.id}" data-d="${d}">
-      <label>${esc(t('vmDayDate'))}<input type="date" name="date"></label><label>${esc(t('placeLabel'))}<input name="place" maxlength="80"></label>
+      <label>${esc(t('vmDayDate'))}<input type="date" name="date"></label>${gymPick('')}<label>${esc(t('placeLabel'))}<input name="place" maxlength="80"></label>
       <button class="btn small">${esc(t('vmDayApply'))}</button></form>`;
     if (!dm.every(m => m.date && m.place)) return form;
     return `<details class="vm-day-more"><summary class="muted small">${esc(t('vmDaySame'))}</summary>${form}</details>`;
@@ -3427,7 +3429,7 @@
       <form class="grid-form vt-schedform" data-form="vt-sched" data-id="${tour.id}" data-b="${br.id}" data-k="${k}">
         <label>${esc(t('date'))}<input type="date" name="date" value="${esc(s.date || '')}"></label>
         <label>${esc(t('vmTime'))}<input type="time" name="time" value="${esc(s.time || '')}"></label>
-        <label class="span-all">${esc(t('placeLabel'))}<input name="place" maxlength="80" value="${esc(s.place || '')}" placeholder="${esc(t('placePh'))}"></label>
+        ${gymPick(s.place || '')}<label class="span-all">${esc(t('placeLabel'))}<input name="place" maxlength="80" value="${esc(s.place || '')}" placeholder="${esc(t('placePh'))}"></label>
         <div class="form-actions span-all"><button class="btn small primary">${esc(t('save'))}</button></div></form>
       <p class="muted small">${esc(t('vtSchedHelp'))}</p></details>`;
   }
@@ -4325,6 +4327,35 @@
   }
 
   // Pagina dei livelli (#/livelli): solo admin generale e admin tornei.
+  // ---------- palestre (admin tornei): nome della scuola, via, città ----------
+  const gymList = () => (Array.isArray(S().gyms) ? S().gyms : []).filter(g => g && g.name);
+  // testo della palestra nelle gare: "Nome – Via, Città" (la città resta in fondo, serve ai rimborsi km)
+  const gymLabel = g => `${g.name} – ${g.address ? g.address + ', ' : ''}${g.city || ''}`.replace(/ – $/, '');
+  // scelta della palestra dentro i moduli: riempie il campo "palestra", che resta scrivibile a mano
+  function gymPick(place) {
+    const gl = gymList();
+    if (!gl.length) return '';
+    const cur = gl.findIndex(g => gymLabel(g) === place);
+    return `<label class="span-all gym-pick">${esc(t('gymPick'))}<select data-gym-pick aria-label="${esc(t('gymPick'))}">
+      <option value="">${esc(t(cur < 0 ? 'gymPickPh' : 'gymPickOther'))}</option>${gl.map((g, i) => `<option value="${esc(gymLabel(g))}" ${i === cur ? 'selected' : ''}>${esc(g.name)}${g.city ? ' · ' + esc(g.city) : ''}</option>`).join('')}</select></label>`;
+  }
+  const gymRow = g => `<div class="gym-row">
+      <label>${esc(t('gymName'))}<input name="gname" maxlength="60" value="${esc(g ? g.name : '')}" placeholder="${esc(t('gymNamePh'))}"></label>
+      <label>${esc(t('gymAddr'))}<input name="gaddr" maxlength="60" value="${esc(g ? g.address || '' : '')}" placeholder="${esc(t('gymAddrPh'))}"></label>
+      <label>${esc(t('gymCity'))}<input name="gcity" maxlength="40" value="${esc(g ? g.city || '' : '')}" placeholder="${esc(t('gymCityPh'))}"></label>
+      <button type="button" class="icon-btn" data-action="gym-delrow" aria-label="${esc(t('gymDel'))}"><i class="ti ti-trash" aria-hidden="true"></i></button></div>`;
+  function viewGyms() {
+    const gl = ui.gymDraft || gymList();
+    return `<div class="page-head"><a class="back" href="#/settings">← ${esc(t('settings'))}</a>
+      <h1><i class="ti ti-building-stadium" aria-hidden="true"></i> ${esc(t('gymTitle'))}</h1></div>
+      <form class="card" data-form="gyms-save" autocomplete="off">
+        <p class="muted small">${esc(t('gymHelp'))}</p>
+        <div class="gym-rows">${(gl.length ? gl : [null]).map(gymRow).join('')}</div>
+        <div class="form-actions"><button type="button" class="btn" data-action="gym-addrow"><i class="ti ti-plus" aria-hidden="true"></i> ${esc(t('gymAdd'))}</button>
+          <button class="btn primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> ${esc(t('save'))}</button></div>
+      </form>`;
+  }
+
   function viewLevels() {
     return `<div class="page-head"><a class="back" href="#/settings">← ${esc(t('settings'))}</a>
       <h1><i class="ti ti-stairs-up" aria-hidden="true"></i> ${esc(t('tmLevelsTitle'))}</h1></div>${levelsCard()}`;
@@ -4370,6 +4401,16 @@
   }
 
   const teamActions = {
+    'gym-addrow': el => {
+      const rows = el.closest('form').querySelector('.gym-rows');
+      rows.insertAdjacentHTML('beforeend', gymRow(null));
+      rows.lastElementChild.querySelector('[name=gname]').focus();
+    },
+    'gym-delrow': el => {
+      const rows = el.closest('.gym-rows');
+      el.closest('.gym-row').remove();
+      if (!rows.children.length) rows.insertAdjacentHTML('beforeend', gymRow(null));
+    },
     'tm-addrow': el => {
       const rows = el.closest('form').querySelector('.roster-rows');
       rows.insertAdjacentHTML('beforeend', rosterRow(null));
@@ -4405,6 +4446,17 @@
     'tm-codelogin': f => {
       const btn = f.querySelector('button'); if (btn) btn.disabled = true;
       codeEnter(f.code.value, btn);
+    },
+    'gyms-save': f => {
+      const rows = [...f.querySelectorAll('.gym-row')].map(r => ({ name: r.querySelector('[name=gname]').value.trim(), address: r.querySelector('[name=gaddr]').value.trim(), city: r.querySelector('[name=gcity]').value.trim() }))
+        .filter(g => g.name || g.address || g.city);
+      // in caso di errore le righe aggiunte restano (la pagina si ridisegna)
+      if (rows.some(g => !g.name || !g.city)) { ui.gymDraft = rows; return warn('gymIncomplete'); }
+      const seen = new Set();
+      if (rows.some(g => { const k = gymLabel(g).toLowerCase(); if (seen.has(k)) return true; seen.add(k); return false; })) { ui.gymDraft = rows; return warn('gymDup'); }
+      ui.gymDraft = null;
+      S().gyms = rows;
+      commit(t('gymSaved'));
     },
     'levels-save': f => {
       const list = [...new Set(f.levels.value.split('\n').map(x => x.trim()).filter(Boolean))];
@@ -5341,6 +5393,8 @@
         <p class="muted small">${esc(t('payAdminIntro'))}</p><a class="btn primary" href="#/payments">${esc(t('payAdminTitle'))} →</a></div>` : ''}
       ${tourAdmin() ? `<div class="card"><h2><i class="ti ti-stairs-up" aria-hidden="true"></i> ${esc(t('tmLevelsTitle'))}</h2>
         <p class="muted small">${esc(teamLevels().join(' · '))}</p><a class="btn primary" href="#/livelli">${esc(t('levelsOpen'))} →</a></div>` : ''}
+      ${tourAdmin() ? `<div class="card"><h2><i class="ti ti-building-stadium" aria-hidden="true"></i> ${esc(t('gymTitle'))} (${gymList().length})</h2>
+        <p class="muted small">${esc(gymList().length ? gymList().map(g => g.name + (g.city ? ' · ' + g.city : '')).join(' — ') : t('gymNone'))}</p><a class="btn primary" href="#/palestre">${esc(t('gymOpen'))} →</a></div>` : ''}
       ${refBoss() ? `<div class="card"><h2><i class="ti ti-car" aria-hidden="true"></i> ${esc(t('kmSetTitle'))}</h2>
         <h3>${esc(t('feeTitle'))}</h3><p class="muted small">${esc(t('feeIntro'))}</p>
         ${S().refFees ? `<form class="fee-form" data-form="ref-fees" autocomplete="off">
@@ -5789,8 +5843,8 @@
   const LU_ACTIONS = new Set(['ph-del', 'lu-open', 'lu-close', 'lu-sel', 'lu-pick', 'lu-hand', 'lu-handok', 'lu-clear', 'lu-next', 'lu-back', 'lu-sign-clear', 'lu-confirm']);
   const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'lv-tab', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'vt-st', 'verify-check', 'verify-resend']);
   // admin tornei: solo le azioni dei tornei (categorie, giocatori, iscrizioni, tabelloni, referti, refertisti)
-  const TOUR_ACTIONS = new Set(['vm-close', 'vt-po-split', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
-  const TOUR_FORMS = new Set(['ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vt-sched', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
+  const TOUR_ACTIONS = new Set(['gym-addrow', 'gym-delrow', 'vm-close', 'vt-po-split', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
+  const TOUR_FORMS = new Set(['gyms-save', 'ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vt-sched', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
   const CASH_FORMS = new Set(['ca-save']);
@@ -5835,6 +5889,13 @@
   });
 
   // file delle liste dei giocatori (admin): letto sul dispositivo, poi anteprima prima di salvare
+  // palestra scelta dall'elenco: si scrive nel campo "palestra" del modulo
+  document.addEventListener('change', e => {
+    const sel = e.target.closest && e.target.closest('select[data-gym-pick]');
+    if (!sel || !sel.value) return;
+    const inp = sel.form && sel.form.querySelector('[name=place]');
+    if (inp) { inp.value = sel.value; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+  });
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.matches && el.matches('[data-roster-replace]') && ui.rosterImport) { ui.rosterImport.replace = el.checked; render(); return; }
