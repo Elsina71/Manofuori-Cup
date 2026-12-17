@@ -940,7 +940,7 @@ const I18n = (() => {
       vtGenWin3: "vince la finale 3°/4° posto",
       vtGenLose3: "perde la finale 3°/4° posto",
       vtGenOut: "eliminata: {r}",
-      vtGenGroup: "non qualificata · {n}° nel girone {g}",
+      vtSchedSet: "Imposta data e palestra", vtSchedEdit: "Modifica data e palestra", vtSchedHelp: "Si possono mettere anche prima che si sappia chi gioca: passano alla gara quando la crei.", vtSchedSaved: "Data e palestra salvate.", vtGenGroup: "non qualificata · {n}° nel girone {g}",
       vtGenWait: "La classifica generale compare quando il torneo è finito: tutte le gare dei gironi e, se ci sono, i playoff fino alla finale.",
       vtGenRule: "1° e 2° dalla finale, 3° e 4° dalla finale 3°/4°; poi le squadre eliminate turno per turno e infine quelle non qualificate ai playoff. A pari turno decide il girone: posizione, punti, gare vinte, quoziente set, quoziente punti.",
       vtGenRuleNoPo: "Gironi messi insieme: prima la posizione nel girone, poi punti, gare vinte, quoziente set, quoziente punti.",

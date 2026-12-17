@@ -2228,3 +2228,7 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .vt-podium { list-style: none; padding-left: 4px; }
 .vt-tie.single { border: 0; padding: 0; }
 .vt-tie.single .vt-tie-foot { margin: 6px 0 0; }
+.vt-sched { margin: 6px 0 0; }
+.vt-sched summary { cursor: pointer; }
+.vt-schedform { margin: 8px 0 4px; }
+.vt-sched-line { margin: 6px 0 0; }

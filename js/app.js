@@ -3403,8 +3403,8 @@
       return `<div class="vt-round"><h3>${esc(t('vtRound_' + (rd.name.startsWith('r') ? 'n' : rd.name), { n: rd.name.slice(1) }))}
           ${created || !pending.length ? `<small class="muted">· ${esc(t('vtMode_' + rd.mode))}${last ? '' : ' · ' + esc(t('vtLegs_' + rd.legs))}</small>` : ''}</h3>
         ${cfg}
-        <ul class="vt-ties">${rd.ties.filter(tt => tt.ready ? (tt.a || tt.b) : true).map(tt => vtTie(tour, tt)).join('')}</ul>
-        ${rd.third ? `<h3 class="vt-third-title">${esc(t('vtThird'))}${rd.third.matches.length ? ` <small class="muted">· ${esc(t('vtMode_' + (rd.third.matches[0].mode === 'bo5' ? 'bo5' : '3')))}</small>` : ''}</h3><ul class="vt-ties">${vtTie(tour, rd.third)}</ul>` : ''}</div>`;
+        <ul class="vt-ties">${rd.ties.filter(tt => tt.ready ? (tt.a || tt.b) : true).map(tt => vtTie(tour, tt, br, rd.r)).join('')}</ul>
+        ${rd.third ? `<h3 class="vt-third-title">${esc(t('vtThird'))}${rd.third.matches.length ? ` <small class="muted">· ${esc(t('vtMode_' + (rd.third.matches[0].mode === 'bo5' ? 'bo5' : '3')))}</small>` : ''}</h3><ul class="vt-ties">${vtTie(tour, rd.third, br, rd.r)}</ul>` : ''}</div>`;
     }).join('');
     const fin = rounds.length ? rounds[rounds.length - 1] : null, ft = fin && fin.ties[0];
     const podium = [ft && ft.winner, ft && ft.winner ? (ft.winner === ft.a ? ft.b : ft.a) : null, fin && fin.third && fin.third.winner,
@@ -3415,7 +3415,24 @@
   }
 
   // Un confronto del tabellone: squadre, chi passa, gare e (se serve) il golden set.
-  function vtTie(tour, tt) {
+  // Data, ora e palestra di un confronto non ancora creato (es. la finale prima che si giochi l'altra semifinale):
+  // si salvano nel tabellone e passano alla gara quando viene creata.
+  function vtTieSched(tour, tt, br, r) {
+    if (!br || tt.bye || tt.matches.length) return '';
+    const k = `${r}-${tt.slot}`, s = (br.sched || {})[k] || {};
+    const has = s.date || s.time || s.place;
+    const line = has ? `<div class="vm-when muted small vt-sched-line">${s.date || s.time ? `<i class="ti ti-calendar" aria-hidden="true"></i> ${esc(vWhen(s))}` : ''}${s.place ? `${s.date || s.time ? ' · ' : ''}<i class="ti ti-map-pin" aria-hidden="true"></i> ${esc(s.place)}` : ''}</div>` : '';
+    if (!tourAdmin()) return line;
+    return `${line}<details class="vt-sched"><summary class="muted small"><i class="ti ti-calendar-plus" aria-hidden="true"></i> ${esc(t(has ? 'vtSchedEdit' : 'vtSchedSet'))}</summary>
+      <form class="grid-form vt-schedform" data-form="vt-sched" data-id="${tour.id}" data-b="${br.id}" data-k="${k}">
+        <label>${esc(t('date'))}<input type="date" name="date" value="${esc(s.date || '')}"></label>
+        <label>${esc(t('vmTime'))}<input type="time" name="time" value="${esc(s.time || '')}"></label>
+        <label class="span-all">${esc(t('placeLabel'))}<input name="place" maxlength="80" value="${esc(s.place || '')}" placeholder="${esc(t('placePh'))}"></label>
+        <div class="form-actions span-all"><button class="btn small primary">${esc(t('save'))}</button></div></form>
+      <p class="muted small">${esc(t('vtSchedHelp'))}</p></details>`;
+  }
+
+  function vtTie(tour, tt, br, r) {
     const nm = id => (id ? esc(vTeamName(tour, id)) + vTagHtml(tour, id) : `<span class="muted">${esc(t('vtTbd'))}</span>`);
     if (tt.bye) return `<li class="vt-tie bye">${nm(tt.a || tt.b)} <span class="muted small">· ${esc(t('vtBye'))}</span></li>`;
     const back = tt.matches.find(m => m.leg === 2);
@@ -3436,6 +3453,7 @@
       ${badge}</div>`}
       ${tt.matches.length ? `<ul class="vm-list">${tt.matches.map(m => vmRow(tour, vmById(m.id) || m)).join('')}</ul>` : ''}
       ${single && badge ? `<div class="vt-tie-head vt-tie-foot">${badge}</div>` : ''}
+      ${vtTieSched(tour, tt, br, r)}
       ${golden}</li>`;
   }
 
@@ -3688,9 +3706,21 @@
       const ms = vtMatches(tour.id).filter(m => m.stage === 'p').map(vEngine);
       const list = VL.roundMatches(br, VL.bracket(br, ms), r);
       const set = {};
-      list.forEach(m => { const key = VL.playoffKey(m); set[`${tour.id}_${key}`] = Object.assign({ tid: tour.id, key, stage: 'p', date: '', time: '', place: '', sets: [], status: 'sched', by: '', updated: Date.now() }, m); });
+      list.forEach(m => { const key = VL.playoffKey(m), sc = (m.leg === 1 && (br.sched || {})[`${m.round}-${m.slot}`]) || {}; set[`${tour.id}_${key}`] = Object.assign({ tid: tour.id, key, stage: 'p', date: sc.date || '', time: sc.time || '', place: sc.place || '', sets: [], status: 'sched', by: '', updated: Date.now() }, m); });
       window.Cloud.saveVTour(tour.id, { brackets: brs }).then(() => window.Cloud.writeVMatches(set, []))
         .then(() => { ui.flash = { text: t('vtRoundMade', { n: list.length }) }; render(); }).catch(vErr);
+    },
+    'vt-sched': f => {
+      const tour = vtById(f.dataset.id);
+      if (!tour) return;
+      const brs = (tour.brackets || []).map(b => Object.assign({}, b));
+      const br = brs.find(b => b.id === f.dataset.b);
+      if (!br) return;
+      const v = { date: f.date.value || '', time: f.time.value || '', place: f.place.value.trim() };
+      br.sched = Object.assign({}, br.sched || {});
+      if (v.date || v.time || v.place) br.sched[f.dataset.k] = v; else delete br.sched[f.dataset.k];
+      window.Cloud.saveVTour(tour.id, { brackets: brs })
+        .then(() => { ui.flash = { text: t('vtSchedSaved') }; render(); }).catch(vErr);
     },
     'vm-day': f => {
       // data e palestra per tutte le gare della giornata (solo i campi compilati)
@@ -5760,7 +5790,7 @@
   const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'lv-tab', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'vt-st', 'verify-check', 'verify-resend']);
   // admin tornei: solo le azioni dei tornei (categorie, giocatori, iscrizioni, tabelloni, referti, refertisti)
   const TOUR_ACTIONS = new Set(['vm-close', 'vt-po-split', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
-  const TOUR_FORMS = new Set(['ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
+  const TOUR_FORMS = new Set(['ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vt-sched', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
   const CASH_FORMS = new Set(['ca-save']);
