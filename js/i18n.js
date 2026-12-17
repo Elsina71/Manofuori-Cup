@@ -969,7 +969,7 @@ const I18n = (() => {
       vtFinalSingle: "La finale è sempre gara secca",
       vtRoundMake: "Crea le gare del turno (confronti: {n})",
       vtRoundMade: "Gare create: {n}.",
-      vtRound_final: "Finale",
+      vtRound_final: "Finale 1°/2° posto",
       vtRound_semi: "Semifinali",
       vtRound_quarter: "Quarti di finale",
       vtRound_n: "Turno a {n} squadre",
