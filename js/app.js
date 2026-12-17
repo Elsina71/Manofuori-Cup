@@ -4792,6 +4792,10 @@
     const block = g => `<details class="card sub-form" data-keep="ref-${g.k || 'nodate'}" ${keepOpen('ref-' + (g.k || 'nodate'), true)}><summary><i class="ti ti-${byDay ? 'calendar' : 'trophy'}" aria-hidden="true"></i> ${esc(byDay ? (g.k ? dayLbl(g.k) : t('vmNoDate')) : g.tour.name)} <small class="muted">(${g.items.length})</small></summary>
         <ul class="ref-games">${g.items.map(x => row(x, byDay)).join('')}</ul></details>`;
     return `<div class="page-head"><h1><i class="ti ti-user-shield" aria-hidden="true"></i> ${esc(t('navRefs'))}</h1><p class="muted">${esc(t('refIntro'))}</p></div>
+      <h2 class="section-title">${esc(t('refAssignTitle'))}</h2>
+      ${filters}
+      ${groups.map(block).join('') || `<div class="card"><p class="muted">${esc(t(pool.length ? 'refFNone' : 'refNoGames'))}</p></div>`}
+      <h2 class="section-title">${esc(t('refListSection'))}</h2>
       <details class="card sub-form" data-keep="ref-new" ${keepOpen('ref-new', !refs.length)}><summary><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('refNew'))}</summary>
         <form class="grid-form" data-form="ref-add" autocomplete="off">
           <label>${esc(t('refName'))}<input name="name" required maxlength="80"></label>
@@ -4811,9 +4815,7 @@
           <button class="btn small danger" data-action="ref-remove" data-email="${esc(r.email)}" data-uid="${esc(r.uid || '')}"><i class="ti ti-user-off" aria-hidden="true"></i> ${esc(t('refRemove'))}</button></span></li>`).join('')}</ul>`
           : `<p class="muted">${esc(t('refNoneYet'))}</p>`}</div>
       ${refs.length ? rpReportCard(refs) : ''}
-      <h2 class="section-title">${esc(t('refAssignTitle'))}</h2>
-      ${filters}
-      ${groups.map(block).join('') || `<div class="card"><p class="muted">${esc(t(pool.length ? 'refFNone' : 'refNoGames'))}</p></div>`}`;
+      `;
   }
 
   // ====================================================================
