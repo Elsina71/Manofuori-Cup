@@ -2252,3 +2252,9 @@ body.lu-full.lv-full { background: #0e1a22 !important; }
 .vt-reg-set label:not(.check), .vt-reg-move label, .vt-reg-reuse label { flex: 0 1 260px; min-width: 0; margin: 0; }
 .vt-reg-set label:not(.check) input, .vt-reg-move label select, .vt-reg-reuse label select { flex: none; width: 100%; }
 .tstate.treg { color: var(--accent, #ffd97a); }
+.tcard .tcard-reg { align-self: flex-start; margin: 4px 0 2px; }
+.tstate.treg.st-closed { color: var(--muted); }
+.tstate.treg.st-wait { color: var(--text); }
+.tcard-head { flex-wrap: wrap; }
+.tcard-head .tstate + .tstate { margin-left: 0; }
+.tcard-head .tchip { flex-shrink: 0; }
