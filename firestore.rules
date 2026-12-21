@@ -344,6 +344,15 @@ service cloud.firestore {
     // rosters/{id}: rosa (players: cognome, nome, sesso, numero di maglia, account app): la scrivono il capitano e l'admin;
     //   la leggono loro e gli scorer (per il referto). teams.memberUids: account app dei giocatori (vedono le gare della squadra).
     function teamDoc(id) { return /databases/$(database)/documents/teams/$(id); }
+    // Iscrizioni a un torneo (vtours.reg = { open, untilMs }): aperte dall'admin, fino alla data di chiusura (se c'è)
+    function vtourDoc(tid) { return /databases/$(database)/documents/vtours/$(tid); }
+    function regOpen(tid) {
+      return exists(vtourDoc(tid))
+        && get(vtourDoc(tid)).data.get('reg', {}).get('open', false) == true
+        && get(vtourDoc(tid)).data.get('status', '') != 'done'
+        && (get(vtourDoc(tid)).data.get('reg', {}).get('untilMs', 0) == 0
+          || request.time.toMillis() <= get(vtourDoc(tid)).data.get('reg', {}).get('untilMs', 0));
+    }
     function teamFields(d) {
       return (!('memberUids' in d) || (d.memberUids is list && d.memberUids.size() <= 60))
         && d.name is string && d.name.size() > 0 && d.name.size() <= 60
@@ -364,6 +373,31 @@ service cloud.firestore {
         && (resource.data.status == 'pending' || request.resource.data.level == resource.data.level)
         && teamFields(request.resource.data);
       allow delete: if isMember() && resource.data.captainUid == request.auth.uid && resource.data.status == 'pending';
+      // Iscrizione a un torneo da un utente registrato (email confermata, non in lista nera): la squadra nasce
+      // in attesa, iscritta a un solo torneo con le iscrizioni aperte (tours = { idTorneo: 'pending' }), del livello del torneo
+      allow create: if isMember() && verified() && !banned(request.auth.uid, 'tour')
+        && request.resource.data.keys().hasOnly(['name', 'level', 'kind', 'captainUid', 'captainName', 'memberUids', 'status', 'tours', 'created', 'updated'])
+        && request.resource.data.captainUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && teamFields(request.resource.data)
+        && request.resource.data.captainName is string && request.resource.data.captainName.size() > 0 && request.resource.data.captainName.size() <= 130
+        && request.resource.data.tours is map && request.resource.data.tours.size() == 1
+        && request.resource.data.tours[request.resource.data.tours.keys()[0]] == 'pending'
+        && regOpen(request.resource.data.tours.keys()[0])
+        && get(vtourDoc(request.resource.data.tours.keys()[0])).data.level == request.resource.data.level;
+      // la stessa squadra si iscrive a un altro torneo aperto dello stesso livello (si aggiunge un torneo, in attesa)
+      allow update: if isMember() && resource.data.captainUid == request.auth.uid && !banned(request.auth.uid, 'tour')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tours', 'updated'])
+        && request.resource.data.tours is map
+        && request.resource.data.tours.diff(resource.data.get('tours', {})).affectedKeys().size() == 1
+        && request.resource.data.tours.diff(resource.data.get('tours', {})).addedKeys().size() == 1
+        && request.resource.data.tours[request.resource.data.tours.keys().removeAll(resource.data.get('tours', {}).keys())[0]] == 'pending'
+        && regOpen(request.resource.data.tours.keys().removeAll(resource.data.get('tours', {}).keys())[0])
+        && get(vtourDoc(request.resource.data.tours.keys().removeAll(resource.data.get('tours', {}).keys())[0])).data.level == resource.data.level;
+      // chi ha iscritto la squadra crea una volta il codice del capitano (poi lo rifà solo l'admin)
+      allow update: if isMember() && resource.data.captainUid == request.auth.uid && resource.data.get('codeUid', '') == ''
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['codeUid', 'updated'])
+        && request.resource.data.codeUid is string && request.resource.data.codeUid.size() > 0 && request.resource.data.codeUid.size() <= 128;
       // Account del codice capitano (codeUid, impostato dall'admin): cambia nome, tipo e giocatori collegati, non il livello né il capitano
       allow update: if request.auth != null && resource.data.get('codeUid', '') == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'kind', 'memberUids', 'updated'])
@@ -373,12 +407,28 @@ service cloud.firestore {
     // scrivono solo gli admin generali e gli admin dei tornei (non capitani, arbitri, responsabili arbitri o visitatori).
     match /teamContacts/{id} {
       allow read, write: if isTourAdmin();
+      // chi iscrive la squadra lascia il nome del capitano e il telefono, una volta: poi li vede e li cambia solo l'admin
+      allow create: if isMember() && request.resource.data.keys().hasOnly(['name', 'phone', 'updated'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 130
+        && request.resource.data.phone is string && request.resource.data.phone.size() > 0 && request.resource.data.phone.size() <= 30
+        && getAfter(teamDoc(id)).data.captainUid == request.auth.uid
+        && getAfter(teamDoc(id)).data.status == 'pending';
     }
     // teamCodes/{codice} = { teamId, uid }: il codice del capitano di una squadra, con l'account per entrare (vedi codeUid).
     // Li crea e li vede tutti solo l'admin dei tornei; un account legge un codice solo se lo conosce (nessun elenco).
     match /teamCodes/{code} {
       allow get: if request.auth != null;
       allow list, create, update, delete: if isTourAdmin();
+      // chi ha iscritto la squadra vede i suoi codici (captainUid) e crea il primo, se la squadra non ne ha ancora uno
+      allow list: if request.auth != null && resource.data.get('captainUid', '') == request.auth.uid;
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['teamId', 'uid', 'captainUid', 'created', 'by'])
+        && request.resource.data.captainUid == request.auth.uid
+        && request.resource.data.uid is string && request.resource.data.uid.size() > 0
+        && exists(teamDoc(request.resource.data.teamId))
+        && get(teamDoc(request.resource.data.teamId)).data.captainUid == request.auth.uid
+        && get(teamDoc(request.resource.data.teamId)).data.get('codeUid', '') == ''
+        && getAfter(teamDoc(request.resource.data.teamId)).data.get('codeUid', '') == request.resource.data.uid;
     }
     match /rosters/{id} {
       allow read: if isRefBoss() || isScorer() || (request.auth != null && resource.data.captainUid == request.auth.uid);

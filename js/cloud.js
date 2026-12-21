@@ -932,7 +932,15 @@ let codesUnsub = null;
 function listenTeamCodes() {
   if (codesUnsub) { codesUnsub(); codesUnsub = null; }
   Store.applyRemote('teamCodes', []);
-  if (!user || !canTour()) return;
+  if (!user) return;
+  if (!canTour()) {
+    // chi ha iscritto una squadra vede i codici delle sue squadre
+    codesUnsub = onSnapshot(query(collection(db, 'teamCodes'), where('captainUid', '==', user.uid)), snap => {
+      Store.applyRemote('teamCodes', snap.docs.map(d => Object.assign({ id: d.id }, d.data())));
+      refresh();
+    }, () => {});
+    return;
+  }
   codesUnsub = onSnapshot(collection(db, 'teamCodes'), snap => {
     Store.applyRemote('teamCodes', snap.docs.map(d => Object.assign({ id: d.id }, d.data())));
     refresh();
@@ -958,13 +966,38 @@ async function makeTeamCodes(teamIds) {
     // il codice vecchio della squadra smette di valere: la squadra riconosce solo l'account del codice nuovo
     const batch = writeBatch(db);
     old.docs.filter(d => d.data().teamId === id).forEach(d => batch.delete(d.ref));
-    batch.set(doc(db, 'teamCodes', c), { teamId: id, uid: cred.user.uid, created: now, by: user.email || '' });
+    const tm = await getDoc(doc(db, 'teams', id)).catch(() => null);
+    batch.set(doc(db, 'teamCodes', c), { teamId: id, uid: cred.user.uid, captainUid: (tm && tm.exists() && tm.data().captainUid) || '', created: now, by: user.email || '' });
     batch.update(doc(db, 'teams', id), { codeUid: cred.user.uid, updated: now });
     await batch.commit();
     out[id] = c;
   }
   return out;
 }
+// Primo codice del capitano creato da chi ha iscritto la squadra (poi lo rifà solo l'admin)
+async function makeOwnTeamCode(teamId) {
+  const c = newCode();
+  secondAuth();
+  const cred = await createUserWithEmailAndPassword(second, codeEmail(c), codePass(c));
+  await signOut(second);
+  const batch = writeBatch(db), now = Date.now();
+  batch.set(doc(db, 'teamCodes', c), { teamId, uid: cred.user.uid, captainUid: user.uid, created: now, by: user.email || '' });
+  batch.update(doc(db, 'teams', teamId), { codeUid: cred.user.uid, updated: now });
+  await batch.commit();
+  return c;
+}
+// Iscrizione di una squadra nuova a un torneo: squadra, rosa e telefono (riservato all'admin) in un solo invio
+async function registerTeam(team, players, contact) {
+  const ref = doc(collection(db, 'teams'));
+  const batch = writeBatch(db), now = Date.now();
+  batch.set(ref, Object.assign({}, team, { created: now, updated: now }));
+  batch.set(doc(db, 'rosters', ref.id), { captainUid: team.captainUid, players, updated: now });
+  if (contact && contact.phone) batch.set(doc(db, 'teamContacts', ref.id), { name: contact.name || '', phone: contact.phone, updated: now });
+  await batch.commit();
+  return ref.id;
+}
+// tornei della squadra (tours = { idTorneo: 'pending' | 'ok' }) ed eventuale livello e stato
+function setTeamTours(id, tours, extra) { return updateDoc(doc(db, 'teams', id), Object.assign({ tours }, extra || {}, { updated: Date.now() })); }
 // Liste dei giocatori importate da un file (admin dei tornei): una lista per squadra; il capitano scritto nel file
 // va nella squadra solo se non ha già un capitano nell'app
 function importContacts(list) {
@@ -1668,6 +1701,9 @@ window.Cloud = {
   deleteVTour,
   trashVTour,
   makeTeamCodes,
+  makeOwnTeamCode,
+  registerTeam,
+  setTeamTours,
   codeLogin,
   importRosters,
   approveVMatch,

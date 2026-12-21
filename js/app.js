@@ -2810,7 +2810,8 @@
     const st = tour.status || 'draft';
     // stato del torneo (non delle gare): solo bozza o concluso; un torneo in corso non ha etichetta, così non sembra
     // che le gare siano in corso (quelle davvero in gioco hanno il riquadro LIVE)
-    const state = st === 'live' ? '' : `<span class="tstate"><i aria-hidden="true"></i>${esc(t('vtSt_' + st))}</span>`;
+    const state = (st === 'live' ? '' : `<span class="tstate"><i aria-hidden="true"></i>${esc(t('vtSt_' + st))}</span>`)
+      + (vtRegOpen(tour) ? `<span class="tstate treg"><i class="ti ti-clipboard-plus" aria-hidden="true"></i> ${esc(t('vtRegBadge'))}</span>` : '');
     return `<a class="tcard st-${st}" href="#/vt/${tour.id}" style="--lv:${levelHue(tour.level)}">
       <div class="tcard-head"><span class="tchip" title="${esc(tour.level)}">${esc(tour.level)}</span>${state}</div>
       <h3>${esc(inEvent ? vtShortName(tour) : tour.name)}</h3>
@@ -2870,7 +2871,7 @@
 
   function viewVTours() {
     const list = (S().vtours || []).slice().sort((a, b) => (teamLevels().indexOf(a.level) + 1 || 99) - (teamLevels().indexOf(b.level) + 1 || 99) || a.name.localeCompare(b.name));
-    const shown = tourAdmin() ? list : list.filter(x => x.status !== 'draft');
+    const shown = tourAdmin() ? list : list.filter(x => x.status !== 'draft' || vtRegOpen(x));
     const form = tourAdmin() ? `<details class="card sub-form" data-keep="vt-new" ${keepOpen('vt-new')}><summary><i class="ti ti-plus" aria-hidden="true"></i> ${esc(t('vtNew'))}</summary>
       <form class="grid-form" data-form="vt-create">
         <label>${esc(t('tmLevel'))}<select name="level" required><option value="">—</option>${teamLevels().map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join('')}</select></label>
@@ -2924,6 +2925,7 @@
         ${tourAdmin() ? `<button type="button" class="btn small danger head-action" data-action="vt-delete" data-id="${tour.id}"><i class="ti ti-trash" aria-hidden="true"></i> ${esc(t('vtDelete'))}</button>` : ''}
       </div>
       ${tourAdmin() && ui.vtDel === tour.id ? vtDeletePanel(tour) : ''}
+      ${vtRegCard(tour)}
       <nav class="tabs" aria-label="${esc(t('sections'))}">${tabs.map(k => `<a href="#/vt/${tour.id}/${k}" class="${k === tab ? 'active' : ''} ${k === 'manage' ? 'tab-admin' : ''}">${k === 'manage' ? '<i class="ti ti-settings" aria-hidden="true"></i> ' : ''}${esc(t('vtTab_' + k))}</a>`).join('')}</nav>
       <section class="tab-body">${body}</section>`;
   }
@@ -3052,7 +3054,8 @@
         <p class="muted small"><a href="#/vt/${tour.id}/manage">${esc(t('vtGoManage'))} →</a></p>`;
     }
     const inGroup = Object.fromEntries(groups.flatMap(g => g.teams.map(id => [id, g.id])));
-    const teams = (S().teams || []).filter(x => x.level === tour.level && x.status === 'ok').concat(Object.keys(inGroup).filter(id => !teamById(id)).map(id => ({ id, name: vTeamName(tour, id) })))
+    // squadre omologate per questo torneo, più quelle del livello senza iscrizioni ai tornei (come prima) e quelle già nei gironi
+    const teams = (S().teams || []).filter(x => teamTourSt(x, tour.id) === 'ok' || inGroup[x.id] || (!x.tours && x.level === tour.level && x.status === 'ok')).concat(Object.keys(inGroup).filter(id => !teamById(id)).map(id => ({ id, name: vTeamName(tour, id) })))
       .sort((a, b) => a.name.localeCompare(b.name));
     return `<form class="card" data-form="vt-groups" data-id="${tour.id}">
         <h2><i class="ti ti-users-group" aria-hidden="true"></i> ${esc(t('vtAssign'))}</h2>
@@ -3071,6 +3074,101 @@
   }
 
   // ---------- gestione (admin): a che punto è il torneo, cosa resta da fare, formula e impostazioni ----------
+  // ---------- iscrizioni delle squadre ai tornei ----------
+  // vtours.reg = { open, until 'YYYY-MM-DD', untilMs }: le apre l'admin (scheda Gestione), fino alla data di chiusura.
+  // teams.tours = { idTorneo: 'pending' | 'ok' }: la squadra iscritta a quel torneo, in attesa o omologata dall'admin.
+  const vtRegOpen = tour => !!(tour && tour.reg && tour.reg.open) && tour.status !== 'done' && (!tour.reg.untilMs || Date.now() <= tour.reg.untilMs);
+  const teamTourSt = (tm, tid) => (tm && tm.tours && tm.tours[tid]) || '';
+  const vtRegTeams = tour => (S().teams || []).filter(x => teamTourSt(x, tour.id)).sort((a, b) => a.name.localeCompare(b.name));
+  const vtRegPending = tour => vtRegTeams(tour).filter(x => teamTourSt(x, tour.id) === 'pending');
+  const vtRegBadge = (tm, tid) => teamTourSt(tm, tid) === 'ok'
+    ? `<span class="badge st-done"><i class="ti ti-circle-check" aria-hidden="true"></i> ${esc(t('vtRegOk'))}</span>`
+    : `<span class="badge warn-b"><i class="ti ti-clock" aria-hidden="true"></i> ${esc(t('vtRegWait'))}</span>`;
+  // righe della rosa scritte nel modulo: { players, uids } oppure { err }
+  function readRoster(f) {
+    const rows = [...f.querySelectorAll('.roster-row')].map(r => ({
+      num: r.querySelector('[name=num]').value.trim(), last: r.querySelector('[name=last]').value.trim(),
+      first: r.querySelector('[name=first]').value.trim(), g: r.querySelector('[name=g]').value, uid: r.querySelector('[name=uid]').value
+    })).filter(x => x.last || x.first || x.num);
+    if (rows.some(x => !x.last || !x.first)) return { err: 'tmPlayerIncomplete' };
+    if (rows.some(x => x.num !== '' && !/^(\d{1,2}|000)$/.test(x.num))) return { err: 'tmNumErr' };
+    const players = rows.map(x => ({ num: x.num === '' ? '' : /^0{2,3}$/.test(x.num) ? x.num : Number(x.num), last: x.last, first: x.first, g: x.g === 'F' ? 'F' : 'M', uid: x.uid || '' }));
+    return { players, uids: [...new Set(players.map(x => x.uid).filter(Boolean))] };
+  }
+  function vtRegForm(tour, adm) {
+    return `<form class="grid-form team-form" data-form="vt-reg" data-id="${tour.id}" autocomplete="off">
+      <label class="span-all">${esc(t('tmName'))}<input name="name" required maxlength="60"></label>
+      <label>${esc(t('tmKind'))}<select name="kind">${TEAM_KINDS.map(k => `<option value="${k}">${esc(t('tmKind_' + k))}</option>`).join('')}</select></label>
+      <label>${esc(t('vtRegCaptain'))}<input name="captainName" required maxlength="130" autocomplete="off" placeholder="${esc(t('vtRegCaptainPh'))}"></label>
+      <label>${esc(t('vtRegPhone'))}${adm ? ` <small class="muted">${esc(t('refOptionalM'))}</small>` : ''}<input name="phone" type="tel" inputmode="tel" maxlength="20" ${adm ? '' : 'required'} placeholder="347 123 4567"></label>
+      <p class="muted small span-all"><i class="ti ti-lock" aria-hidden="true"></i> ${esc(t('vtRegPhoneHelp'))}</p>
+      <fieldset class="span-all roster-edit"><legend>${esc(t('tmRoster'))} <small class="muted">${esc(t('vtRegRosterLater'))}</small></legend>
+        <div class="roster-head" aria-hidden="true"><span>${esc(t('tmNumShort'))}</span><span>${esc(t('lastName'))}</span><span>${esc(t('firstName'))}</span><span>${esc(t('gender'))}</span><span>${esc(t('tmAccount'))}</span><span></span></div>
+        <div class="roster-rows">${rosterRow(null)}</div>
+        <div class="btn-row"><button type="button" class="btn small" data-action="tm-addrow"><i class="ti ti-user-plus" aria-hidden="true"></i> ${esc(t('tmAddPlayer'))}</button></div>
+      </fieldset>
+      <p class="muted small span-all">${esc(t(adm ? 'vtRegAdminHelp' : 'vtRegHelp'))}</p>
+      <div class="form-actions span-all"><button class="btn primary"><i class="ti ti-send" aria-hidden="true"></i> ${esc(t(adm ? 'vtRegAdminSend' : 'vtRegSend'))}</button></div>
+    </form>`;
+  }
+  const vtRegCodeBox = (code, name, level) => `<div class="vt-reg-code"><span class="muted small">${esc(t('tmCodeLbl'))}</span> <code class="code-pill">${esc(code)}</code>
+      <button class="btn small" data-action="tm-code-copy" data-code="${esc(code)}" data-name="${esc(name)}" data-level="${esc(level || '')}"><i class="ti ti-link" aria-hidden="true"></i> ${esc(t('tmCodeCopy'))}</button></div>`;
+  // riquadro in cima alla pagina del torneo: iscrizioni aperte e squadre che ho iscritto
+  function vtRegCard(tour) {
+    const open = vtRegOpen(tour), me = member();
+    if (tourAdmin()) return open ? `<p class="note"><i class="ti ti-clipboard-plus" aria-hidden="true"></i> ${esc(t('vtRegAdminNote', { n: vtRegPending(tour).length }))} <a href="#/vt/${tour.id}/manage">${esc(t('vtTab_manage'))} →</a></p>` : '';
+    const mine = me ? vtRegTeams(tour).filter(x => x.captainUid === me.uid) : [];
+    const done = ui.vtRegDone && ui.vtRegDone.tid === tour.id ? ui.vtRegDone : null;
+    if (!open && !mine.length) return '';
+    const until = tour.reg && tour.reg.until ? t('vtRegUntil', { d: fmtDate(tour.reg.until) }) : '';
+    let body = '';
+    if (done) body += `<div class="note ok"><p><strong>${esc(t('vtRegDone', { n: done.name }))}</strong></p>
+      ${done.code ? `<p class="small">${esc(t('vtRegCodeHelp'))}</p>${vtRegCodeBox(done.code, done.name, tour.level)}` : `<p class="small">${esc(t('vtRegNoCode'))}</p>`}</div>`;
+    if (mine.length) body += `<ul class="plain-list vt-reg-mine">${mine.map(tm => { const c = teamCodeOf(tm.id);
+      return `<li><div><strong>${esc(tm.name)}</strong> ${vtRegBadge(tm, tour.id)}<div class="muted small">${esc(t('tmCaptain'))}: ${esc(tm.captainName || '—')} · ${esc(t('tmRosterN', { n: rosterOf(tm.id).length }))}</div>
+        ${c && !(done && done.name === tm.name) ? vtRegCodeBox(c.id, tm.name, tm.level) : ''}</div>
+        <button class="btn small" data-action="vt-reg-edit" data-t="${tm.id}"><i class="ti ti-users" aria-hidden="true"></i> ${esc(t('vtRegRoster'))}</button></li>`; }).join('')}</ul>`;
+    if (open) {
+      if (!myUid()) body += `<p>${esc(t('vtRegLogin'))}</p><a class="btn primary" href="#/settings"><i class="ti ti-login" aria-hidden="true"></i> ${esc(t('loginOrRegister'))}</a>`;
+      else if (!me) body += '';
+      else if (needsVerify()) body += `<p class="note warn">${esc(t('verifyFirst'))}</p>`;
+      else if (banOf(me.uid).tour) body += banNotice('tour');
+      else {
+        const reuse = (S().teams || []).filter(x => x.captainUid === me.uid && x.level === tour.level && !teamTourSt(x, tour.id));
+        body += `${reuse.length ? `<form class="vt-reg-reuse" data-form="vt-reg-reuse" data-id="${tour.id}"><label>${esc(t('vtRegReuse'))}<select name="team">${reuse.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
+            <button class="btn">${esc(t('vtRegReuseBtn'))}</button></form>` : ''}
+          <details class="sub-form" data-keep="vtreg-${tour.id}" ${keepOpen('vtreg-' + tour.id, !mine.length && !done)}><summary class="btn primary"><i class="ti ti-clipboard-plus" aria-hidden="true"></i> ${esc(t('vtRegBtn'))}</summary>${vtRegForm(tour, false)}</details>`;
+      }
+    }
+    return `<div class="card vt-reg-card"><h2><i class="ti ti-clipboard-plus" aria-hidden="true"></i> ${esc(t(open ? 'vtRegOpenTitle' : 'vtRegMineTitle'))}</h2>
+      ${open ? `<p class="muted small">${esc([until, t('vtRegIntro')].filter(Boolean).join(' · '))}</p>` : ''}${body}</div>`;
+  }
+  // scheda Gestione: apertura, squadre iscritte (omologa, sposta, modifica, codice) e iscrizione diretta
+  function vtRegAdminCard(tour) {
+    const reg = tour.reg || {}, list = vtRegTeams(tour), others = (S().vtours || []).filter(x => x.id !== tour.id && x.status !== 'done');
+    const inGroups = new Set((tour.groups || []).flatMap(g => g.teams));
+    const state = vtRegOpen(tour) ? t('vtRegStOpen') : reg.open ? t('vtRegStExpired') : t('vtRegStClosed');
+    const row = tm => { const st = teamTourSt(tm, tour.id), n = rosterOf(tm.id).length;
+      return `<li class="vt-reg-row"><div class="vt-reg-info"><strong>${esc(tm.name)}</strong> ${vtRegBadge(tm, tour.id)} <span class="badge">${esc(t('tmKind_' + tm.kind))}</span>
+          <div class="muted small">${esc(t('tmCaptain'))}: ${esc(tm.captainName || '—')} · ${esc(t('tmRosterN', { n }))}${inGroups.has(tm.id) ? ' · ' + esc(t('vtRegInGroup')) : ''}</div>
+          ${teamContactLine(tm)}${teamCodeLine(tm)}</div>
+        <div class="btn-row">${st === 'pending' ? `<button class="btn small primary" data-action="vt-reg-ok" data-id="${tour.id}" data-t="${tm.id}"><i class="ti ti-rosette-discount-check" aria-hidden="true"></i> ${esc(t('vtRegApprove'))}</button>`
+            : `<button class="btn small" data-action="vt-reg-pending" data-id="${tour.id}" data-t="${tm.id}">${esc(t('vtRegUnapprove'))}</button>`}
+          <button class="btn small" data-action="vt-reg-edit" data-t="${tm.id}"><i class="ti ti-pencil" aria-hidden="true"></i> ${esc(t('tmEdit'))}</button>
+          <button class="btn small danger" data-action="vt-reg-del" data-id="${tour.id}" data-t="${tm.id}"><i class="ti ti-x" aria-hidden="true"></i> ${esc(t('vtRegRemove'))}</button></div>
+        ${others.length ? `<form class="vt-reg-move" data-form="vt-reg-move" data-id="${tour.id}" data-t="${tm.id}"><label>${esc(t('vtRegMove'))}<select name="to">${others.map(x => `<option value="${x.id}">${esc(x.name)} · ${esc(x.level)}</option>`).join('')}</select></label>
+          <button class="btn small"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> ${esc(t('vtRegMoveBtn'))}</button></form>` : ''}</li>`; };
+    return `<div class="card" id="vt-reg-admin"><h2><i class="ti ti-clipboard-plus" aria-hidden="true"></i> ${esc(t('vtRegTitle'))} <small class="muted">· ${esc(state)}</small></h2>
+      <form class="vt-reg-set" data-form="vt-reg-set" data-id="${tour.id}">
+        <label class="check"><input type="checkbox" name="open" ${reg.open ? 'checked' : ''}> ${esc(t('vtRegOpenLbl'))}</label>
+        <label>${esc(t('vtRegUntilLbl'))}<input type="date" name="until" value="${esc(reg.until || '')}"></label>
+        <button class="btn small primary">${esc(t('save'))}</button></form>
+      <p class="muted small">${esc(t('vtRegSetHelp'))}</p>
+      <h3>${esc(t('vtRegList', { n: list.length, p: list.filter(x => teamTourSt(x, tour.id) === 'pending').length }))}</h3>
+      ${list.length ? `<ul class="plain-list vt-reg-list">${list.map(row).join('')}</ul>` : `<p class="muted">${esc(t('vtRegNone'))}</p>`}
+      <details class="sub-form" data-keep="vtrega-${tour.id}" ${keepOpen('vtrega-' + tour.id)}><summary><i class="ti ti-plus" aria-hidden="true"></i> ${esc(t('vtRegAdminNew'))}</summary>${vtRegForm(tour, true)}</details></div>`;
+  }
+
   function vtManageTab(tour) {
     const ms = vtMatches(tour.id), gms = ms.filter(m => m.stage === 'g'), pms = ms.filter(m => m.stage === 'p');
     const groups = tour.groups || [];
@@ -3110,9 +3208,10 @@
       ['noDate', open.filter(m => !m.date || !m.place).length, 'calendar'],
       ['noRef', open.filter(m => !m.referee).length, 'calendar'],
       ['refWait', open.filter(m => m.referee && !m.refConfirmedAt).length, 'calendar'],
-      ['approve', ms.filter(m => m.status === 'done' && !m.approvedAt).length, 'calendar']
+      ['approve', ms.filter(m => m.status === 'done' && !m.approvedAt).length, 'calendar'],
+      ['regs', vtRegPending(tour).length, 'manage']
     ].filter(x => x[1]);
-    const todoCard = ms.length ? `<div class="card"><h2><i class="ti ti-checklist" aria-hidden="true"></i> ${esc(t('vtMgTodo'))}</h2>
+    const todoCard = ms.length || todo.length ? `<div class="card"><h2><i class="ti ti-checklist" aria-hidden="true"></i> ${esc(t('vtMgTodo'))}</h2>
       ${todo.length ? `<ul class="mg-todo">${todo.map(([k, n, tab]) => `<li><a href="#/vt/${tour.id}/${tab}"><strong>${n}</strong> ${esc(t('vtMgTodo_' + k, { n }))} <span aria-hidden="true">→</span></a></li>`).join('')}</ul>`
         : `<p class="muted">${esc(t('vtMgTodoNone'))}</p>`}</div>` : '';
     const stats = `<div class="stats-row">
@@ -3120,7 +3219,7 @@
       <div class="stat"><span>${esc(t('vtMgGroupGames'))}</span><strong>${gDone}/${gms.length}</strong></div>
       ${tour.playoff ? `<div class="stat"><span>${esc(t('vtMgPoGames'))}</span><strong>${pDone}/${pms.length}</strong></div>` : ''}</div>`;
     return `${stepper}${stats}<div class="card"><h2><i class="ti ti-flag" aria-hidden="true"></i> ${esc(t('vtMgNow', { s: t('vtMgStep_' + step) }))}</h2>${panel}</div>
-      ${todoCard}${vtFormulaCard(tour)}${vtAdminBox(tour)}`;
+      ${todoCard}${vtRegAdminCard(tour)}${vtFormulaCard(tour)}${vtAdminBox(tour)}`;
   }
 
   // riepilogo della formula del torneo
@@ -4066,7 +4165,8 @@
       <label>${esc(t('tmKind'))}<select name="kind">${TEAM_KINDS.map(k => `<option value="${k}" ${sel(v.kind, k)}>${esc(t('tmKind_' + k))}</option>`).join('')}</select></label>
       ${tourAdmin() ? `<label>${esc(t('tmCaptain'))}<select name="captainUid"><option value="">—</option>${members.map(m => `<option value="${m.uid}" ${sel(v.captainUid, m.uid)}>${esc(personName(m))}</option>`).join('')}</select>
         <small class="muted">${esc(t('tmCaptainHelp'))}</small></label>
-      <label>${esc(t('tmCaptainName'))}<input name="captainName" maxlength="130" value="${esc(v.captainUid ? '' : v.captainName || '')}"></label>` : ''}
+      <label>${esc(t('tmCaptainName'))}<input name="captainName" maxlength="130" value="${esc(v.captainUid ? '' : v.captainName || '')}"></label>
+      <label>${esc(t('vtRegPhone'))} <small class="muted">${esc(t('tmContactPrivate'))}</small><input name="phone" type="tel" inputmode="tel" maxlength="20" value="${esc(tm ? ((S().teamContacts || []).find(x => x.id === tm.id) || {}).phone || '' : '')}"></label>` : ''}
       <fieldset class="span-all roster-edit"><legend>${esc(t('tmRoster'))}</legend>
         <div class="roster-head" aria-hidden="true"><span>${esc(t('tmNumShort'))}</span><span>${esc(t('lastName'))}</span><span>${esc(t('firstName'))}</span><span>${esc(t('gender'))}</span><span>${esc(t('tmAccount'))}</span><span></span></div>
         <div class="roster-rows">${(players.length ? players : [null]).map(rosterRow).join('')}</div>
@@ -4240,7 +4340,7 @@
       <div class="ch-head"><span class="badge">${esc(tm.level)}</span> <span class="badge">${esc(t('tmKind_' + tm.kind))}</span> ${teamStatusBadge(tm)}</div>
       <h3>${esc(tm.name)}</h3>
       <p class="muted small">${esc(t('tmCaptain'))}: ${esc(tm.captainName || '—')}</p>
-      ${tourAdmin() ? teamContactLine(tm) + teamCodeLine(tm) : ''}
+      ${tourAdmin() ? teamContactLine(tm) + teamCodeLine(tm) : isCaptain(tm) && member() && teamCodeOf(tm.id) ? vtRegCodeBox(teamCodeOf(tm.id).id, tm.name, tm.level) : ''}
       ${seeRoster ? `<details class="sub-form" data-keep="tmr-${tm.id}" ${keepOpen('tmr-' + tm.id)}>
         <summary><i class="ti ti-users" aria-hidden="true"></i> ${esc(t('tmRosterCount', { n: players.length, m: nM, f: nF }))}</summary>
         ${players.length ? `<table class="table roster-table"><thead><tr><th class="num">${esc(t('tmNumShort'))}</th><th>${esc(t('player'))}</th><th>${esc(t('gender'))}</th></tr></thead>
@@ -4276,7 +4376,7 @@
     // elenco per livello: tutti vedono le squadre ammesse; l'admin anche quelle in attesa
     // le proprie squadre stanno già in cima ("Le mie squadre"): non si ripetono nell'elenco per livello
     const shown = all.filter(x => (tourAdmin() || x.status === 'ok') && !mine.includes(x));
-    const pending = tourAdmin() ? all.filter(x => x.status !== 'ok').length : 0;
+    const pending = tourAdmin() ? all.filter(x => x.status !== 'ok' || Object.values(x.tours || {}).includes('pending')).length : 0;
     const groups = teamLevels().concat([...new Set(shown.map(x => x.level))].filter(l => !teamLevels().includes(l)))
       .map(l => ({ l, list: shown.filter(x => x.level === l) })).filter(g => g.list.length);
     return `${verifyNotice()}
@@ -4393,14 +4493,37 @@
     // utenti dell'app nella squadra: vedono le gare della squadra (solo gli id, la rosa resta privata)
     team.memberUids = [...new Set(roster.map(x => x.uid).filter(Boolean))];
     const send = old && !tourAdmin() ? { name: team.name, level: team.level, kind: team.kind, captainUid: old.captainUid, memberUids: team.memberUids } : team;
-    window.Cloud.saveTeam(old ? old.id : null, send, roster).then(() => {
+    const oldPhone = old ? ((S().teamContacts || []).find(x => x.id === old.id) || {}).phone || '' : '';
+    const phone = tourAdmin() && f.phone ? f.phone.value.trim() : null;
+    window.Cloud.saveTeam(old ? old.id : null, send, roster)
+      .then(id => (phone !== null && phone !== oldPhone ? window.Cloud.importContacts([{ id: (old && old.id) || id, name: team.captainName || '', phone }]) : null)).then(() => {
       if (old) ui.tmEdit = null; else (ui.keep || {})['tm-new'] = false;
       ui.flash = { text: t(old ? 'tmSaved' : 'tmCreated') };
       render();
     }).catch(e => warn('regError', { code: e.code || e.message }));
   }
 
+  function vtRegSet(el, st) {
+    const tour = vtById(el.dataset.id), tm = teamById(el.dataset.t);
+    if (!tour || !tm) return;
+    const tours = Object.assign({}, tm.tours, { [tour.id]: st });
+    // omologata: la squadra è ammessa (stato ok) e ha il livello del torneo
+    window.Cloud.setTeamTours(tm.id, tours, st === 'ok' ? { status: 'ok', level: tour.level } : {})
+      .then(() => { ui.flash = { text: t(st === 'ok' ? 'vtRegApproved' : 'vtRegUnapproved', { n: tm.name }) }; render(); }).catch(vErr);
+  }
+
   const teamActions = {
+    'vt-reg-ok': el => vtRegSet(el, 'ok'),
+    'vt-reg-pending': el => vtRegSet(el, 'pending'),
+    'vt-reg-edit': el => { ui.tmEdit = el.dataset.t; location.hash = '#/teams'; setTimeout(() => { const x = document.getElementById('tm-' + el.dataset.t); if (x) x.scrollIntoView({ block: 'start' }); }, 300); },
+    'vt-reg-del': el => {
+      const tour = vtById(el.dataset.id), tm = teamById(el.dataset.t);
+      if (!tour || !tm) return;
+      if ((tour.groups || []).some(g => g.teams.includes(tm.id))) return warn('vtRegInGroupErr');
+      if (!confirmed('vtRegRemoveConfirm', { n: tm.name, t: tour.name })) return;
+      const tours = Object.assign({}, tm.tours); delete tours[tour.id];
+      window.Cloud.setTeamTours(tm.id, tours).then(() => { ui.flash = { text: t('vtRegRemoved') }; render(); }).catch(vErr);
+    },
     'gym-addrow': el => {
       const rows = el.closest('form').querySelector('.gym-rows');
       rows.insertAdjacentHTML('beforeend', gymRow(null));
@@ -4446,6 +4569,51 @@
     'tm-codelogin': f => {
       const btn = f.querySelector('button'); if (btn) btn.disabled = true;
       codeEnter(f.code.value, btn);
+    },
+    'vt-reg': f => {
+      const tour = vtById(f.dataset.id);
+      if (!tour) return;
+      const adm = tourAdmin(), me = member();
+      if (!adm && (!me || !vtRegOpen(tour))) return warn('vtRegClosed');
+      const r = readRoster(f);
+      if (r.err) return warn(r.err);
+      const name = f.name.value.trim(), captainName = f.captainName.value.trim(), phone = f.phone.value.trim();
+      if (!name || !captainName || (!adm && !phone)) return warn('errRegFields');
+      if (phone && !/^\+?[\d\s./-]{6,20}$/.test(phone)) return warn('vtRegPhoneErr');
+      const st = adm ? 'ok' : 'pending';
+      const team = { name, level: tour.level, kind: f.kind.value, captainUid: adm ? '' : me.uid, captainName, memberUids: r.uids, status: st, tours: { [tour.id]: st } };
+      const btn = f.querySelector('button.primary'); if (btn) btn.disabled = true;
+      window.Cloud.registerTeam(team, r.players, phone ? { name: captainName, phone } : null)
+        .then(id => (adm ? window.Cloud.makeTeamCodes([id]).then(o => o[id]) : window.Cloud.makeOwnTeamCode(id)).then(code => ({ id, code }), () => ({ id, code: '' })))
+        .then(({ id, code }) => {
+          ui.vtRegDone = adm ? null : { tid: tour.id, teamId: id, code, name };
+          (ui.keep || {})['vtreg-' + tour.id] = false; (ui.keep || {})['vtrega-' + tour.id] = false;
+          ui.flash = { text: t(adm ? 'vtRegAdminDone' : 'vtRegSent', { n: name }) };
+          render();
+        })
+        .catch(e => { if (btn) btn.disabled = false; warn('regError', { code: (e && (e.code || e.message)) || '' }); });
+    },
+    'vt-reg-reuse': f => {
+      const tour = vtById(f.dataset.id), tm = teamById(f.team.value);
+      if (!tour || !tm || !vtRegOpen(tour)) return warn('vtRegClosed');
+      window.Cloud.setTeamTours(tm.id, Object.assign({}, tm.tours, { [tour.id]: 'pending' }))
+        .then(() => { ui.flash = { text: t('vtRegSent', { n: tm.name }) }; render(); }).catch(vErr);
+    },
+    'vt-reg-set': f => {
+      const tour = vtById(f.dataset.id);
+      if (!tour) return;
+      const until = f.until.value || '';
+      const reg = { open: f.open.checked, until, untilMs: until ? new Date(until + 'T23:59:59').getTime() : 0 };
+      window.Cloud.saveVTour(tour.id, { reg }).then(() => { ui.flash = { text: t(reg.open ? 'vtRegOpened' : 'vtRegClosedNow') }; render(); }).catch(vErr);
+    },
+    'vt-reg-move': f => {
+      const from = vtById(f.dataset.id), to = vtById(f.to.value), tm = teamById(f.dataset.t);
+      if (!from || !to || !tm) return;
+      if ((from.groups || []).some(g => g.teams.includes(tm.id))) return warn('vtRegInGroupErr');
+      if (!confirmed('vtRegMoveConfirm', { n: tm.name, t: to.name, l: to.level })) return;
+      const tours = Object.assign({}, tm.tours), st = tours[from.id] || 'pending';
+      delete tours[from.id]; tours[to.id] = st;
+      window.Cloud.setTeamTours(tm.id, tours, { level: to.level }).then(() => { ui.flash = { text: t('vtRegMoved', { n: tm.name, t: to.name }) }; render(); }).catch(vErr);
     },
     'gyms-save': f => {
       const rows = [...f.querySelectorAll('.gym-row')].map(r => ({ name: r.querySelector('[name=gname]').value.trim(), address: r.querySelector('[name=gaddr]').value.trim(), city: r.querySelector('[name=gcity]').value.trim() }))
@@ -5845,8 +6013,8 @@
   const LU_ACTIONS = new Set(['ph-del', 'lu-open', 'lu-close', 'lu-sel', 'lu-pick', 'lu-hand', 'lu-handok', 'lu-clear', 'lu-next', 'lu-back', 'lu-sign-clear', 'lu-confirm']);
   const PUBLIC_ACTIONS = new Set(['ph-open', 'ph-close', 'ph-nav', 'ph-more', 'lv-open', 'lv-close', 'lv-tab', 'set-theme', 'set-design', 'logout', 'reset-password', 'close-dialog', 'vt-group', 'vt-st', 'verify-check', 'verify-resend']);
   // admin tornei: solo le azioni dei tornei (categorie, giocatori, iscrizioni, tabelloni, referti, refertisti)
-  const TOUR_ACTIONS = new Set(['gym-addrow', 'gym-delrow', 'vm-close', 'vt-po-split', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
-  const TOUR_FORMS = new Set(['gyms-save', 'ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vt-sched', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
+  const TOUR_ACTIONS = new Set(['vt-reg-ok', 'vt-reg-pending', 'vt-reg-edit', 'vt-reg-del', 'tm-code-copy', 'gym-addrow', 'gym-delrow', 'vm-close', 'vt-po-split', 'ph-limit', 'ph-album-del', 'vm-lineups', 'vm-approve', 'vm-reopen', 'ref-remove', 'ref-resetpw', 'tm-codes-pdf', 'rim-cancel', 'rim-go', 'tm-code', 'tm-codes-all', 'tm-code-copy', 'tm-codes-copy', 'vt-del-cancel', 'pan-import', 'trash-restore', 'trash-purge', 'notice-edit', 'notice-cancel', 'notice-clear', 'scorer-remove', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-status', 'vt-draw', 'vt-cal', 'vt-cal-reset', 'vt-delete', 'vt-seed', 'vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'vt-close', 'vt-reopen', 'pdf-view', 'pdf-zip']);
+  const TOUR_FORMS = new Set(['vt-reg', 'vt-reg-set', 'vt-reg-move', 'gyms-save', 'ref-add', 'vt-del', 'scorer-add', 'notice-save', 'team-save', 'levels-save', 'vt-create', 'vt-edit', 'vt-groups', 'vt-po', 'vt-round', 'vt-sched', 'vm-day', 'vm-save', 'vt-golden', 'vt-minplayed']);
   // cassa: registra incassi, scarica ricevute e prospetto
   const CASH_ACTIONS = new Set(['ca-month', 'ca-addline', 'ca-xlsx', 'rc-pdf']);
   const CASH_FORMS = new Set(['ca-save']);
@@ -5855,9 +6023,9 @@
   const SCORER_ACTIONS = new Set(['vm-edit', 'vm-clear', 'vm-escore', 'vm-fromref', 'pdf-view', 'pdf-zip']);
   const PUBLIC_FORMS = new Set(['tm-codelogin', 'login', 'register', 'complete-profile']);
   const SCORER_FORMS = new Set(['vm-save', 'vt-golden']);
-  const MEMBER_ACTIONS = new Set(['profile-edit', 'profile-cancel', 'msg-read', 'verify-resend', 'verify-check', 'notice-dismiss', 'fp-leave', 'tr-month', 'tr-day', 'tr-tab', 'att-set', 'spot-apply', 'spot-withdraw', 'spot-seen', 'rc-pdf', 'privacy-accept', 'my-data', 'delete-request', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete']);
+  const MEMBER_ACTIONS = new Set(['profile-edit', 'profile-cancel', 'msg-read', 'verify-resend', 'verify-check', 'notice-dismiss', 'fp-leave', 'tr-month', 'tr-day', 'tr-tab', 'att-set', 'spot-apply', 'spot-withdraw', 'spot-seen', 'rc-pdf', 'privacy-accept', 'my-data', 'delete-request', 'tm-addrow', 'tm-delrow', 'tm-edit', 'tm-delete', 'tm-code-copy', 'vt-reg-edit']);
   const CODE_ACTIONS = new Set(['tm-edit', 'tm-addrow', 'tm-delrow', 'logout']);   // account del codice capitano: solo la sua squadra
-  const MEMBER_FORMS = new Set(['profile-save', 'fp-join', 'fp-blocks', 'team-save']);
+  const MEMBER_FORMS = new Set(['vt-reg', 'vt-reg-reuse', 'profile-save', 'fp-join', 'fp-blocks', 'team-save']);
   let submitMode = 'save';
 
   // reminder delle prenotazioni: la prima pagina si aggiorna ogni minuto (compaiono e spariscono da soli)
