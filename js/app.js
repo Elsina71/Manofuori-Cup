@@ -2831,7 +2831,7 @@
       <div class="tcard-head"><span class="tchip" title="${esc(tour.level)}">${esc(tour.level)}</span>${state}</div>
       ${vtRegOpen(tour) && !tourAdmin() ? `<span class="btn small primary tcard-reg" role="button" tabindex="0" data-action="vt-reg-go" data-id="${tour.id}"><i class="ti ti-clipboard-plus" aria-hidden="true"></i> ${esc(t('vtRegBtn'))}</span>` : ''}
       <h3>${esc(inEvent ? vtShortName(tour) : tour.name)}</h3>
-      <p class="tcard-meta">${esc(t(tour.rr === 'a' ? 'vtRr_a' : 'vtRr_ar'))}${tour.playoff ? ' + ' + esc(t('vtPlayoff')) : ''} · ${esc(t('vtGroupsN', { n: (tour.groups || []).length }))}${teams ? ` · ${esc(t('vtTeamsN', { n: teams }))}` : ''}</p>
+      <p class="tcard-meta">${esc(t(tour.rr === 'a' ? 'vtRr_a' : 'vtRr_ar'))}${tour.playoff ? ' + ' + esc(t('vtPlayoff')) : ''} · ${esc(t('vtGroupsN', { n: (tour.groups || []).length }))}${teams ? ` · ${esc(t('vtTeamsN', { n: teams }))}` : ''}${st === 'draft' || vtRegTeams(tour).length ? ` · <strong class="treg-n">${esc(t(vtRegTeams(tour).length === 1 ? 'vtRegCount1' : 'vtRegCountN', { n: vtRegTeams(tour).length }))}</strong>` : ''}</p>
       ${ms.length ? `<div class="tprog" role="img" aria-label="${esc(t('vtPlayedOf', { d: done, n: ms.length }))}"><span style="width:${pct}%"></span></div>
         <p class="tprog-lbl"><span><strong>${done}</strong> / ${ms.length} ${esc(t('vtMatchesWord'))}</span></p>` : ''}
       ${vtLiveBox(tour)}
